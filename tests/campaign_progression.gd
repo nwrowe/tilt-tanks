@@ -53,7 +53,24 @@ func _run() -> void:
 	await process_frame
 	game.set_process(false)
 
+	# A garage entered directly from the campaign hub must see the saved
+	# profile, not a default quick-game build. Exercise the actual button.
+	live_profile.build = TankProgressionRegistry.default_player_build(0)
+	live_profile.build.credits = CampaignProgressionSession.TRAINING_REWARD
 	game.call("_on_campaign_pressed")
+	game.call("_show_tank_garage_menu")
+	var armor_button: Button = null
+	for entry: Variant in (game.get("menu_buttons") as Array):
+		if entry is Button and (entry as Button).text.contains("Reinforced Armor"):
+			armor_button = entry as Button
+			break
+	_check(armor_button != null and not armor_button.disabled,
+		"earned credits make the actual garage armor button available")
+	if armor_button != null:
+		armor_button.emit_signal("pressed")
+	_check(live_profile.build.has_upgrade("reinforced_armor_mk1") and live_profile.build.credits == 40,
+		"garage button purchases armor and debits persistent profile")
+	game.call("_show_campaign_hub_menu")
 	var map_view: ScrollContainer = game.get("campaign_map_scroll") as ScrollContainer
 	_check(map_view != null, "campaign map exists")
 	if map_view != null:
