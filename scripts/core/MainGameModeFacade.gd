@@ -110,10 +110,17 @@ func _select_runtime_mode(mode_name: String) -> void:
 	active_mode_state.set_mode(mode_name, mode_controllers)
 
 func _on_quick_game_pressed() -> void:
-	# Explicitly leave Campaign when returning to ordinary Quick Game, even
-	# though both now share the same realtime runtime integer.
+	# Campaign terrain/loadouts must not carry into the unrestricted quick match.
+	if active_mode_state.is_mode(ModeControllerRegistry.MODE_CAMPAIGN):
+		_select_level(LevelRegistry.LEVEL_DEFAULT)
 	_select_realtime_single_player_mode()
 	super._on_quick_game_pressed()
+
+func _on_hotseat_pressed() -> void:
+	if active_mode_state.is_mode(ModeControllerRegistry.MODE_CAMPAIGN):
+		_select_level(LevelRegistry.LEVEL_DEFAULT)
+	_select_hotseat_mode()
+	super._on_hotseat_pressed()
 
 func _select_hotseat_mode() -> void:
 	_select_runtime_mode(ModeControllerRegistry.MODE_HOTSEAT)
