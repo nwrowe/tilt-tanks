@@ -41,6 +41,9 @@ jobs:
       - name: Test live scene, campaign navigation and hotseat firing
         run: bash tests/check_godot_run.sh godot --headless --path . --script res://tests/runtime_integration.gd
 
+      - name: Test campaign unlock, saved garage purchase and armored combat
+        run: bash tests/check_godot_run.sh godot --headless --path . --script res://tests/campaign_progression.gd
+
       - name: Test online packet and snapshot contracts
         run: bash tests/check_godot_run.sh godot --headless --path . --script res://tests/network_contracts.gd
 
