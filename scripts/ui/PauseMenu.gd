@@ -42,7 +42,7 @@ static func make_active_panel(ui_layer: CanvasLayer, on_rematch: Callable, on_ma
 	ui_layer.add_child(panel)
 
 	var title: Label = Label.new()
-	title.text = "Menu"
+	title.text = "PAUSED"
 	title.position = Vector2(16, 12)
 	title.size = Vector2(180, 24)
 	panel.add_child(title)
@@ -56,7 +56,12 @@ static func make_active_panel(ui_layer: CanvasLayer, on_rematch: Callable, on_ma
 static func layout_active_panel(panel: Panel) -> void:
 	if panel == null:
 		return
-	var order: Array[String] = ["Rematch", "Main Menu", "Quit"]
+	var campaign_labels: bool = not UIManager.find_buttons_by_text(panel, ["Restart Mission"]).is_empty()
+	var order: Array[String] = [
+		"Restart Mission" if campaign_labels else "Rematch",
+		"Campaign Map" if campaign_labels else "Main Menu",
+		"Quit"
+	]
 	var y: float = UIManager.layout_buttons_by_label(
 		panel, order,
 		ACTIVE_PANEL_BUTTON_X, ACTIVE_PANEL_START_Y,
