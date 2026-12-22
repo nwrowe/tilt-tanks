@@ -82,8 +82,8 @@ func _run() -> void:
 
 	# Simulate a completed match only after the full runtime has initialized.
 	game.set("tank_health", [100, 0])
-	var match: MatchController = game.get("match_controller") as MatchController
-	match.sync_health_values([100, 0])
+	var controller: MatchController = game.get("match_controller") as MatchController
+	controller.sync_health_values([100, 0])
 	game.set("game_over", true)
 	game.call("_show_end_popup")
 	_check(live_profile.completed_levels.has(2), "winning Ridge Ambush records campaign progress")
