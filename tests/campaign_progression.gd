@@ -117,6 +117,22 @@ func _run() -> void:
 		"Ridge Ambush launches its own terrain definition")
 	_check(bool(game.call("_is_active_mode", ModeControllerRegistry.MODE_CAMPAIGN)), "campaign retains realtime mode identity")
 	_check((game.get("tank_health") as Array)[0] == 118, "equipped armor adds 18 starting HP")
+	var hud: CampaignStarHud = game.get("campaign_star_hud") as CampaignStarHud
+	game.call("_update_ui")
+	_check(hud != null and hud.visible and hud.projected_stars == 3,
+		"campaign shows three potential stars and live timer at mission start")
+	if hud != null:
+		_check(hud.target_seconds == 165.0, "Ridge Ambush HUD uses the same time threshold as reward scoring")
+	game.set("campaign_elapsed_seconds", 166.0)
+	game.call("_update_ui")
+	_check(hud != null and hud.projected_stars == 2, "timer deadline removes only the time bonus star")
+	game.set("tank_health", [40, 100])
+	game.call("_update_ui")
+	_check(hud != null and hud.projected_stars == 1, "damage removes the health bonus star")
+	game.set("campaign_elapsed_seconds", 0.0)
+	game.set("tank_health", [118, 100])
+	game.call("_update_ui")
+	_check(hud != null and hud.projected_stars == 3, "fresh health and time restore the previewed rating")
 	var pause_menu: Panel = game.get("menu_panel") as Panel
 	var pause_filter: ColorRect = game.get("pause_desaturation_mask") as ColorRect
 	var live_shells: Array[Dictionary] = game.get("rt_projectiles")
@@ -169,6 +185,11 @@ func _run() -> void:
 	_check(retry_present and map_present, "campaign end dialog offers Retry Level and Campaign Map")
 	_check((game.get("end_label") as Label).text.contains("★"),
 		"victory popup displays achieved star rating")
+	game.call("_update_ui")
+	_check(hud != null and not hud.visible,
+		"live campaign stars hide while result popup is showing")
+	_check((game.get("status_label") as Label).text.is_empty(),
+		"victory result is not redundantly shown in the top-left status")
 	_check((game.get("end_label") as Label).text.contains("Time") and
 		(game.get("end_label") as Label).text.contains("HP"),
 		"result explains the time and health conditions for star rating")
