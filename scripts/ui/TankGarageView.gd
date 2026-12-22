@@ -34,10 +34,9 @@ static func build_ui(
 		Vector2(viewport_size.x * 0.44, viewport_size.y * 0.67))
 	_add_label(layer, viewport_size, controls, "FIELD WORKSHOP",
 		Vector2(0.35, 0.07), Vector2(530, 54), 30, false)
-	_add_label(layer, viewport_size, controls, "%d CREDITS" % build.credits,
-		Vector2(0.79, 0.075), Vector2(210, 42), 22, false)
-	_add_label(layer, viewport_size, controls, "CHASSIS BAY   /   VEHICLE INSPECTION",
-		Vector2(0.265, 0.218), Vector2(400, 30), 17, false)
+	_add_credit_badge(layer, viewport_size, controls, build.credits)
+	_add_label(layer, viewport_size, controls, "CHASSIS BAY",
+		Vector2(0.265, 0.218), Vector2(400, 30), 19, false)
 
 	var preview: GarageTankPreview = GarageTankPreview.new()
 	preview.size = Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
@@ -65,8 +64,8 @@ static func build_ui(
 		],
 		Vector2(0.266, 0.77), Vector2(410, 32), 16, false)
 
-	_add_label(layer, viewport_size, controls, "UPGRADE BENCH   /   EQUIPMENT SLOTS",
-		Vector2(0.76, 0.218), Vector2(390, 30), 17, false)
+	_add_label(layer, viewport_size, controls, "UPGRADE BENCH",
+		Vector2(0.76, 0.218), Vector2(390, 30), 19, false)
 	var y_anchor: float = 0.312
 	for upgrade_id: String in PREVIEW_UPGRADES:
 		var upgrade: TankUpgradeDefinition = TankProgressionRegistry.get_upgrade(upgrades, upgrade_id)
@@ -88,15 +87,43 @@ static func build_ui(
 			action, not available)
 		y_anchor += 0.098
 
-	_add_label(layer, viewport_size, controls,
-		"Only owned chassis and implemented modifications can be equipped.",
-		Vector2(0.76, 0.77), Vector2(viewport_size.x * 0.405, 36), 14, true)
 	_add_button(layer, viewport_size, controls, "Back", Vector2(0.15, 0.92),
 		Vector2(190, 48), on_back, false)
-	_add_label(layer, viewport_size, controls,
-		"Swipe the tank bay to preview future chassis • Upgrades persist across missions.",
-		Vector2(0.625, 0.921), Vector2(viewport_size.x * 0.69, 44), 14, true)
 	return controls
+
+static func _add_credit_badge(
+	layer: CanvasLayer, viewport_size: Vector2,
+	controls: Array[Control], credit_balance: int
+) -> void:
+	var badge: Panel = Panel.new()
+	badge.name = "CreditBadge"
+	badge.size = Vector2(198.0, 48.0)
+	badge.position = _anchored_position(viewport_size, Vector2(0.79, 0.080), badge.size)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.10, 0.13, 0.13, 0.97)
+	style.border_color = Color(1.0, 0.71, 0.20, 0.93)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(22)
+	badge.add_theme_stylebox_override("panel", style)
+	layer.add_child(badge)
+	controls.append(badge)
+	var coin: Label = Label.new()
+	coin.text = "◆"
+	coin.position = Vector2(10, 8)
+	coin.size = Vector2(36, 33)
+	coin.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	coin.add_theme_color_override("font_color", Color(1.0, 0.78, 0.22))
+	coin.add_theme_font_size_override("font_size", 24)
+	badge.add_child(coin)
+	var amount: Label = Label.new()
+	amount.text = "%d CREDITS" % credit_balance
+	amount.position = Vector2(43, 11)
+	amount.size = Vector2(145, 30)
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	amount.add_theme_font_size_override("font_size", 19)
+	amount.add_theme_color_override("font_color", Color(1.0, 0.83, 0.36))
+	badge.add_child(amount)
 
 static func _add_panel(
 	layer: CanvasLayer, viewport_size: Vector2, controls: Array[Control],
@@ -125,8 +152,8 @@ static func summary_text(
 	var tank_class: TankClassDefinition = TankProgressionRegistry.get_tank_class(classes, build.tank_class_id)
 	var stats: Dictionary = TankProgressionRegistry.effective_stats(build, classes, upgrades, crew)
 	var lines: Array[String] = []
-	lines.append("Player %d Tank" % (player_index + 1))
-	lines.append("Class: %s  (Tier %d)" % [tank_class.display_name, tank_class.tier])
+	lines.append("Player %d" % (player_index + 1))
+	lines.append("Class: %s  (Tier %d)" % [tank_class.display_name.trim_suffix(" Tank"), tank_class.tier])
 	lines.append("Credits: %d" % build.credits)
 	lines.append("")
 	var class_base_hp: float = float(tank_class.base_stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0))

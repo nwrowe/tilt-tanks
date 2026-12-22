@@ -23,6 +23,7 @@ var player_tank_builds: Array[TankBuildState] = []
 var campaign_progression: CampaignProgressionSession = CampaignProgressionSession.new()
 var campaign_elapsed_seconds: float = 0.0
 var campaign_starting_health: int = 100
+var campaign_star_hud: CampaignStarHud = null
 var pause_desaturation_mask: ColorRect = null
 var tank_panel: Panel = null
 var tank_summary_label: Label = null
@@ -58,6 +59,7 @@ func reset_match() -> void:
 	super.reset_match()
 	_sync_match_state_tank_builds()
 	_apply_campaign_starting_health()
+	_update_campaign_star_hud()
 	_update_campaign_pause_visual()
 	_refresh_campaign_end_buttons()
 	_update_tank_setup_button_visibility()
@@ -122,6 +124,30 @@ func _apply_campaign_starting_health() -> void:
 	tank_health[0] = 100 + maxi(0, roundi(improved_max - original_max))
 	campaign_starting_health = tank_health[0]
 	match_controller.sync_health_values(tank_health)
+
+func _build_campaign_star_hud() -> void:
+	if ui_layer == null or campaign_star_hud != null:
+		return
+	campaign_star_hud = CampaignStarHud.new()
+	campaign_star_hud.name = "CampaignStarHud"
+	campaign_star_hud.position = Vector2(285.0, 8.0)
+	campaign_star_hud.size = Vector2(332.0, 68.0)
+	campaign_star_hud.visible = false
+	ui_layer.add_child(campaign_star_hud)
+
+func _update_campaign_star_hud() -> void:
+	if campaign_star_hud == null:
+		return
+	var should_show: bool = _is_campaign_game_mode() and menu_state == MENU_STATE_GAME and not game_over
+	campaign_star_hud.visible = should_show
+	if not should_show:
+		return
+	var potential: int = CampaignProgressionSession.evaluate_stars(
+		campaign_progression.active_level, tank_health[HUMAN_PLAYER_INDEX],
+		campaign_starting_health, campaign_elapsed_seconds
+	)
+	var target: float = 120.0 if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else 165.0
+	campaign_star_hud.show_projection(potential, campaign_elapsed_seconds, target)
 
 func _build_pause_desaturation_mask() -> void:
 	if ui_layer == null or pause_desaturation_mask != null:
@@ -212,6 +238,7 @@ func _apply_laser_damage(
 
 func _build_overlay_ui() -> void:
 	super._build_overlay_ui()
+	_build_campaign_star_hud()
 	_build_tank_setup_button()
 	_build_tank_summary_panel()
 	_build_hotseat_start_turn_button()
@@ -220,6 +247,7 @@ func _build_overlay_ui() -> void:
 func _show_game_ui() -> void:
 	super._show_game_ui()
 	_refresh_campaign_end_buttons()
+	_update_campaign_star_hud()
 	_update_tank_setup_button_visibility()
 
 func _return_to_main_menu() -> void:
@@ -335,15 +363,9 @@ func _online_publish_authoritative_shot(
 func _update_ui() -> void:
 	super._update_ui()
 	if _is_campaign_game_mode() and menu_state == MENU_STATE_GAME and status_label != null:
-		if game_over:
-			if match_controller.winner_index() == AI_PLAYER_INDEX:
-				status_label.text = "Mission Failed — Enemy Tank victorious"
-			elif match_controller.winner_index() < 0:
-				status_label.text = "Mission Draw — No winner"
-			else:
-				status_label.text = "Mission Clear!  You: %d HP  Enemy: %d HP" % [tank_health[0], tank_health[1]]
-		else:
-			status_label.text = "Campaign • You: %d HP   Enemy: %d HP" % [tank_health[0], tank_health[1]]
+		# Win/loss details belong exclusively to the centered result popup.
+		status_label.text = "" if game_over else "You: %d HP   Enemy: %d HP" % [tank_health[0], tank_health[1]]
+	_update_campaign_star_hud()
 	if _is_online_duel_active() and menu_state == MENU_STATE_GAME:
 		_update_online_duel_status_ui()
 		return
@@ -753,11 +775,7 @@ func _show_campaign_hub_menu() -> void:
 	_close_tank_summary_panel()
 	_clear_menu_controls()
 	_build_campaign_map_scroll()
-	_add_text_label("Campaign", Vector2(0.5, 0.08), Vector2(460, 48), 32)
-	_add_multiline_menu_label(
-		"Win missions to unlock the next battle and earn upgrades. Credits: %d" % campaign_progression.build.credits,
-		Vector2(0.5, 0.155), Vector2(680, 40), 17
-	)
+	# The mission map owns the chapter title; leave the game intro art out.
 	_add_plain_menu_button("Tank Garage", Vector2(0.78, 0.91), Vector2(220, 52), _show_tank_garage_menu)
 	_add_plain_menu_button("Back", Vector2(0.22, 0.91), Vector2(180, 52), _show_single_player_menu)
 	queue_redraw()

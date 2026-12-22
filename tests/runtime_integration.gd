@@ -126,6 +126,11 @@ func _test_campaign_navigation() -> void:
 	_check(scroll != null, "campaign creates a scrollable map")
 	_check(scroll is CampaignMapView, "campaign uses the extracted map view")
 	if scroll != null:
+		_check(not scroll.find_children("*", "CampaignWorldArtwork", true, false).is_empty(),
+			"campaign map uses elevated vector terrain artwork")
+		_check(scroll.find_children("*", "CampaignMissionMarker", true, false).size() == 6,
+			"all campaign locations use illustrated mission medallions")
+	if scroll != null:
 		var nodes: Array[Node] = scroll.find_children("*", "Button", true, false)
 		var ready_count: int = 0
 		var locked_count: int = 0
@@ -157,8 +162,19 @@ func _test_campaign_navigation() -> void:
 			game.get("tank_upgrades"),
 			game.get("tank_crew")
 		)
-		_check(garage_text.contains("Scout Tank"), "garage summary uses starting tank class")
+		_check(garage_text.contains("Class: Scout ") and not garage_text.contains("Scout Tank"),
+			"garage uses short chassis names without redundant Tank suffix")
 		_check(garage_text.contains("Credits: 0"), "garage summary preserves starting credits")
+		var workshop: Array[Control] = game.get("menu_buttons")
+		var badge_found: bool = false
+		var wordy_label_found: bool = false
+		for item: Control in workshop:
+			if item.name == "CreditBadge":
+				badge_found = true
+			if item is Label:
+				var caption: String = (item as Label).text
+				wordy_label_found = wordy_label_found or caption.contains("VEHICLE INSPECTION") or caption.contains("EQUIPMENT SLOTS")
+		_check(badge_found and not wordy_label_found, "workshop shows gold credits badge and concise headers")
 		_check(_find_menu_button("Back") != null, "garage has Back action")
 		var back: Button = _find_menu_button("Back")
 		if back != null:
