@@ -5,6 +5,8 @@ const LEVEL_DEFAULT: String = "default"
 const LEVEL_WIDE_HILLS: String = "wide_hills"
 const LEVEL_SNOWY_RIDGE: String = "snowy_ridge"
 const LEVEL_WATER_BASIN: String = "water_basin"
+const LEVEL_TRAINING_GROUNDS: String = "training_grounds"
+const LEVEL_RIDGE_AMBUSH: String = "ridge_ambush"
 
 static func build_default_levels() -> Dictionary:
 	return {
@@ -30,6 +32,25 @@ static func build_default_levels() -> Dictionary:
 			"display_name": "Water Basin",
 			"pond_chance": 1.0,
 			"background_id": "water"
+		}),
+		LEVEL_TRAINING_GROUNDS: LevelDefinition.new({
+			"id": LEVEL_TRAINING_GROUNDS,
+			"display_name": "Training Grounds",
+			"world_width_min": 1500.0,
+			"world_width_max": 1700.0,
+			"wind_max_accel": 25.0,
+			"pond_chance": 0.0,
+			"default_weapon_ids": ["standard", "heavy"],
+			"background_id": "hills"
+		}),
+		LEVEL_RIDGE_AMBUSH: LevelDefinition.new({
+			"id": LEVEL_RIDGE_AMBUSH,
+			"display_name": "Ridge Ambush",
+			"world_width_min": 1900.0,
+			"world_width_max": 2300.0,
+			"wind_max_accel": 75.0,
+			"pond_chance": 0.24,
+			"background_id": "hills"
 		})
 	}
 
