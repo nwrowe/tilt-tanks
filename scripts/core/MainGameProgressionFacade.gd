@@ -1,8 +1,7 @@
 extends "res://scripts/core/MainGameSpecialWeaponsFacade.gd"
 
-# Thin runtime hook for tank progression UI/state.
-# This intentionally exposes read-only tank summaries first; combat math and
-# purchasing/training flows should be integrated in later, smaller passes.
+# Campaign progression integration. Keep save data separate from live
+# MatchState and preserve default builds in hotseat/online/quick matches.
 
 const TANK_PANEL_SIZE: Vector2 = Vector2(330.0, 318.0)
 const TANK_PANEL_POS: Vector2 = Vector2(548.0, 58.0)
@@ -21,6 +20,7 @@ var tank_classes: Dictionary = {}
 var tank_upgrades: Dictionary = {}
 var tank_crew: Dictionary = {}
 var player_tank_builds: Array[TankBuildState] = []
+var campaign_progression: CampaignProgressionSession = CampaignProgressionSession.new()
 var tank_panel: Panel = null
 var tank_summary_label: Label = null
 var tank_setup_button: Button = null
@@ -52,6 +52,7 @@ func reset_match() -> void:
 	_initialize_player_tank_builds()
 	super.reset_match()
 	_sync_match_state_tank_builds()
+	_apply_campaign_starting_health()
 	_update_tank_setup_button_visibility()
 	_refresh_tank_summary_panel()
 	_arm_hotseat_turn_start_prompt()
@@ -65,6 +66,7 @@ func _initialize_progression_state() -> void:
 		tank_upgrades = TankProgressionRegistry.build_default_upgrades()
 	if tank_crew.is_empty():
 		tank_crew = TankProgressionRegistry.build_default_crew()
+	campaign_progression.load_progress()
 	_initialize_player_tank_builds()
 	# Initial startup publishes builds before the base scene initializes.
 	_sync_match_state_tank_builds()
@@ -73,8 +75,11 @@ func _initialize_player_tank_builds() -> void:
 	# Construct only. During reset the parent MatchController.start_match()
 	# replaces tank builds, so publishing before super.reset_match()
 	# would be immediately overwritten and then need repeating afterward.
+	var first_player: TankBuildState = TankProgressionRegistry.default_player_build(0)
+	if _is_campaign_game_mode():
+		first_player = TankBuildState.new(campaign_progression.build.to_dictionary())
 	player_tank_builds = [
-		TankProgressionRegistry.default_player_build(0),
+		first_player,
 		TankProgressionRegistry.default_player_build(1)
 	]
 
@@ -82,6 +87,75 @@ func _sync_match_state_tank_builds() -> void:
 	if match_controller == null:
 		return
 	match_controller.sync_tank_builds(player_tank_builds)
+
+func _is_campaign_game_mode() -> bool:
+	return game_mode == GAME_MODE_SINGLE_PLAYER_REALTIME and active_mode_state.is_mode(ModeControllerRegistry.MODE_CAMPAIGN)
+
+func _campaign_stat(stat_id: String) -> float:
+	var stats: Dictionary = TankProgressionRegistry.effective_stats(
+		campaign_progression.build, tank_classes, tank_upgrades, tank_crew
+	)
+	return float(stats.get(stat_id, 0.0))
+
+func _campaign_damage_resistance() -> float:
+	if not _is_campaign_game_mode():
+		return 0.0
+	return clampf(_campaign_stat(TankProgressionRegistry.STAT_DAMAGE_RESIST), 0.0, 0.90)
+
+func _apply_campaign_starting_health() -> void:
+	if not _is_campaign_game_mode() or tank_health.size() < 2:
+		return
+	var tank_class: TankClassDefinition = TankProgressionRegistry.get_tank_class(
+		tank_classes, campaign_progression.build.tank_class_id
+	)
+	var original_max: float = float(tank_class.base_stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0))
+	var improved_max: float = _campaign_stat(TankProgressionRegistry.STAT_MAX_HEALTH)
+	# Keep the established 100 HP baseline for the first campaign chapter;
+	# add only the purchased armor's health delta.
+	tank_health[0] = 100 + maxi(0, roundi(improved_max - original_max))
+	match_controller.sync_health_values(tank_health)
+
+func _apply_controller_radial_damage(
+	pos: Vector2, direct_radius: float, blast_radius: float,
+	direct_damage: int, splash_damage: int, minimum_splash: int
+) -> void:
+	var resistance: float = _campaign_damage_resistance()
+	if resistance <= 0.0 or tank_positions.size() < 2:
+		super._apply_controller_radial_damage(
+			pos, direct_radius, blast_radius, direct_damage, splash_damage, minimum_splash
+		)
+		return
+	var old_health: int = tank_health[0]
+	var unarmored_damage: int = MatchDamagePolicy.radial_damage(
+		pos, tank_positions[0], direct_radius, blast_radius,
+		direct_damage, splash_damage, minimum_splash
+	)
+	super._apply_controller_radial_damage(
+		pos, direct_radius, blast_radius, direct_damage, splash_damage, minimum_splash
+	)
+	if unarmored_damage > 0:
+		tank_health[0] = maxi(0, old_health - roundi(float(unarmored_damage) * (1.0 - resistance)))
+		match_controller.sync_health_values(tank_health)
+		_sync_game_over_state_from_match_controller()
+
+func _apply_laser_damage(
+	owner: int, start_pos: Vector2, end_pos: Vector2,
+	weapon: String = SPECIAL_LASER
+) -> void:
+	var resistance: float = _campaign_damage_resistance()
+	if resistance <= 0.0 or owner != AI_PLAYER_INDEX:
+		super._apply_laser_damage(owner, start_pos, end_pos, weapon)
+		return
+	var old_health: int = tank_health[HUMAN_PLAYER_INDEX]
+	var distance: float = TerrainMath.point_to_segment_distance(
+		tank_positions[HUMAN_PLAYER_INDEX], start_pos, end_pos
+	)
+	super._apply_laser_damage(owner, start_pos, end_pos, weapon)
+	if distance <= float(_weapon_value(weapon, "direct_radius", 14.0)) + TANK_RADIUS:
+		var raw_damage: int = int(_weapon_value(weapon, "direct_damage", 18))
+		tank_health[HUMAN_PLAYER_INDEX] = maxi(0, old_health - roundi(float(raw_damage) * (1.0 - resistance)))
+		match_controller.sync_health_values(tank_health)
+		_sync_game_over_state_from_match_controller()
 
 func _build_overlay_ui() -> void:
 	super._build_overlay_ui()
@@ -601,7 +675,10 @@ func _show_campaign_hub_menu() -> void:
 	_clear_menu_controls()
 	_build_campaign_map_scroll()
 	_add_text_label("Campaign", Vector2(0.5, 0.08), Vector2(460, 48), 32)
-	_add_multiline_menu_label("Swipe horizontally to follow the campaign route. Tap a level node to launch it.", Vector2(0.5, 0.155), Vector2(680, 40), 17)
+	_add_multiline_menu_label(
+		"Win missions to unlock the next battle and earn upgrades. Credits: %d" % campaign_progression.build.credits,
+		Vector2(0.5, 0.155), Vector2(680, 40), 17
+	)
 	_add_plain_menu_button("Tank Garage", Vector2(0.78, 0.91), Vector2(220, 52), _show_tank_garage_menu)
 	_add_plain_menu_button("Back", Vector2(0.22, 0.91), Vector2(180, 52), _show_single_player_menu)
 	queue_redraw()
@@ -611,7 +688,7 @@ func _build_campaign_map_scroll() -> void:
 	# behavior are implemented by CampaignMapView.
 	var view: CampaignMapView = CampaignMapView.new()
 	menu_layer.add_child(view)
-	view.configure(get_viewport_rect().size, _start_campaign_level)
+	view.configure(get_viewport_rect().size, _start_campaign_level, campaign_progression.highest_unlocked_level)
 	campaign_map_scroll = view
 	menu_buttons.append(view)
 
@@ -640,12 +717,24 @@ func _show_tank_garage_menu() -> void:
 		tank_classes,
 		tank_upgrades,
 		tank_crew,
-		_show_campaign_hub_menu
+		_show_campaign_hub_menu,
+		_on_campaign_upgrade_requested
 	)
 	menu_buttons.append_array(controls)
 	queue_redraw()
 
+func _on_campaign_upgrade_requested(upgrade_id: String) -> void:
+	if campaign_progression.purchase_upgrade(upgrade_id, tank_classes, tank_upgrades):
+		campaign_progression.save_progress()
+	_show_tank_garage_menu()
+
 func _start_campaign_level(level_index: int) -> void:
+	if not campaign_progression.begin_level(level_index):
+		return
+	var level_id: String = LevelRegistry.LEVEL_TRAINING_GROUNDS
+	if level_index == CampaignProgressionSession.RIDGE_AMBUSH:
+		level_id = LevelRegistry.LEVEL_RIDGE_AMBUSH
+	_select_level(level_id)
 	_select_campaign_mode()
 	_start_game(true)
 
@@ -909,10 +998,22 @@ func _toggle_weapon_menu() -> void:
 	_update_hotseat_start_turn_button()
 
 func _show_end_popup() -> void:
+	var first_show: bool = not end_popup_shown
+	var campaign_victory: bool = first_show and _is_campaign_game_mode() and match_controller.winner_index() == HUMAN_PLAYER_INDEX
 	_close_tank_summary_panel()
 	hotseat_turn_start_pending = false
 	_update_hotseat_start_turn_button()
 	super._show_end_popup()
+	if campaign_victory:
+		var reward: int = campaign_progression.award_active_win()
+		if reward > 0:
+			campaign_progression.save_progress()
+			var level_name: String = "Training Grounds" if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else "Ridge Ambush"
+			end_label.text = "%s cleared! +%d credits\n%s" % [
+				level_name, reward,
+				"Ridge Ambush unlocked!" if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else "Mission complete!"
+			]
+			_refresh_tank_summary_panel()
 	_update_tank_setup_button_visibility()
 	if _is_online_duel_active() and online_is_host:
 		_online_send_snapshot(true)
