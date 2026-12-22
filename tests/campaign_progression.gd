@@ -126,13 +126,17 @@ func _run() -> void:
 	game.set("campaign_elapsed_seconds", 166.0)
 	game.call("_update_ui")
 	_check(hud != null and hud.projected_stars == 2, "timer deadline removes only the time bonus star")
-	game.set("tank_health", [40, 100])
+	var preview_impact: Vector2 = (game.get("tank_positions") as Array)[0]
+	game.call("_apply_controller_radial_damage", preview_impact, 24.0, 80.0, 80, 50, 4)
 	game.call("_update_ui")
-	_check(hud != null and hud.projected_stars == 1, "damage removes the health bonus star")
-	game.set("campaign_elapsed_seconds", 0.0)
-	game.set("tank_health", [118, 100])
+	_check((game.get("tank_health") as Array)[0] < 65,
+		"damage simulation actually reduces campaign health below the two-star threshold")
+	_check(hud != null and hud.projected_stars == 1,
+		"real combat damage removes the health bonus star")
+	game.call("reset_match")
 	game.call("_update_ui")
-	_check(hud != null and hud.projected_stars == 3, "fresh health and time restore the previewed rating")
+	_check(hud != null and hud.projected_stars == 3,
+		"resetting the level restores live stars, health and mission timer")
 	var pause_menu: Panel = game.get("menu_panel") as Panel
 	var pause_filter: ColorRect = game.get("pause_desaturation_mask") as ColorRect
 	var live_shells: Array[Dictionary] = game.get("rt_projectiles")
