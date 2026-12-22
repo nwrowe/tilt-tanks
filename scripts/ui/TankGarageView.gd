@@ -22,36 +22,95 @@ static func build_ui(
 	on_purchase: Callable = Callable()
 ) -> Array[Control]:
 	var controls: Array[Control] = []
-	_add_label(layer, viewport_size, controls, "Tank Garage", Vector2(0.5, 0.25), Vector2(520, 58), 32, false)
-	_add_label(layer, viewport_size, controls, summary_text(player_index, build, classes, upgrades, crew), Vector2(0.33, 0.55), Vector2(360, 260), 17, true)
-	_add_label(layer, viewport_size, controls, "Upgrade Workshop", Vector2(0.70, 0.40), Vector2(310, 36), 22, false)
+	# Full-bleed muted hangar completely covers the busy intro illustration.
+	var background: GarageBackdrop = GarageBackdrop.new()
+	background.size = viewport_size
+	layer.add_child(background)
+	controls.append(background)
 
-	var y_anchor: float = 0.49
+	_add_panel(layer, viewport_size, controls, Vector2(0.266, 0.51),
+		Vector2(viewport_size.x * 0.48, viewport_size.y * 0.67))
+	_add_panel(layer, viewport_size, controls, Vector2(0.760, 0.51),
+		Vector2(viewport_size.x * 0.44, viewport_size.y * 0.67))
+	_add_label(layer, viewport_size, controls, "FIELD WORKSHOP",
+		Vector2(0.35, 0.07), Vector2(530, 54), 30, false)
+	_add_label(layer, viewport_size, controls, "%d CREDITS" % build.credits,
+		Vector2(0.79, 0.075), Vector2(210, 42), 22, false)
+	_add_label(layer, viewport_size, controls, "CHASSIS BAY   /   VEHICLE INSPECTION",
+		Vector2(0.265, 0.218), Vector2(400, 30), 17, false)
+
+	var preview: GarageTankPreview = GarageTankPreview.new()
+	preview.size = Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
+	preview.position = _anchored_position(viewport_size, Vector2(0.265, 0.475), preview.size)
+	preview.configure(classes, build.tank_class_id)
+	layer.add_child(preview)
+	controls.append(preview)
+
+	_add_button(layer, viewport_size, controls, "‹  Previous",
+		Vector2(0.146, 0.715), Vector2(170, 40),
+		func() -> void: preview.step(-1), false)
+	_add_button(layer, viewport_size, controls, "Next  ›",
+		Vector2(0.387, 0.715), Vector2(170, 40),
+		func() -> void: preview.step(1), false)
+
+	var stats: Dictionary = TankProgressionRegistry.effective_stats(build, classes, upgrades, crew)
+	_add_label(layer, viewport_size, controls,
+		"HP %.0f     ARMOR %.0f%%     ENGINE %.2fx" % [
+			float(stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0)),
+			float(stats.get(TankProgressionRegistry.STAT_DAMAGE_RESIST, 0.0)) * 100.0,
+			float(stats.get(TankProgressionRegistry.STAT_ENGINE_POWER, 1.0))
+		],
+		Vector2(0.266, 0.77), Vector2(410, 32), 16, false)
+
+	_add_label(layer, viewport_size, controls, "UPGRADE BENCH   /   EQUIPMENT SLOTS",
+		Vector2(0.76, 0.218), Vector2(390, 30), 17, false)
+	var y_anchor: float = 0.312
 	for upgrade_id: String in PREVIEW_UPGRADES:
 		var upgrade: TankUpgradeDefinition = TankProgressionRegistry.get_upgrade(upgrades, upgrade_id)
 		if upgrade == null:
 			continue
 		var installed: bool = build.has_upgrade(upgrade_id)
 		var supported: bool = CampaignProgressionSession.AVAILABLE_UPGRADES.has(upgrade_id)
-		var affordable: bool = build.credits >= upgrade.purchase_cost
 		var compatible: bool = TankProgressionRegistry.can_install_upgrade(build, upgrade, classes)
-		var can_purchase: bool = supported and affordable and compatible and on_purchase.is_valid()
-		var text_label: String = "%s  -  %d cr" % [upgrade.display_name, upgrade.purchase_cost]
+		var available: bool = supported and compatible and build.credits >= upgrade.purchase_cost and on_purchase.is_valid()
+		var text_label: String = "%s     •     %d CR" % [upgrade.display_name, upgrade.purchase_cost]
 		if installed:
-			text_label = "%s  -  Installed" % upgrade.display_name
+			text_label = "%s     ✓ INSTALLED" % upgrade.display_name
 		elif not supported:
-			text_label = "%s  -  Coming later" % upgrade.display_name
+			text_label = "%s     •     PREVIEW" % upgrade.display_name
 		var action: Callable = func() -> void:
 			on_purchase.call(upgrade_id)
-		_add_button(layer, viewport_size, controls,
-			text_label, Vector2(0.70, y_anchor), Vector2(320, 44), action, not can_purchase)
-		y_anchor += 0.085
+		_add_button(layer, viewport_size, controls, text_label,
+			Vector2(0.76, y_anchor), Vector2(viewport_size.x * 0.394, 43.0),
+			action, not available)
+		y_anchor += 0.098
+
 	_add_label(layer, viewport_size, controls,
-		"Win campaign missions for credits. Owned upgrades carry into future missions.",
-		Vector2(0.70, 0.78), Vector2(340, 64), 15, true)
-	_add_button(layer, viewport_size, controls, "Back", Vector2(0.5, 0.86),
-		Vector2(210, 58), on_back, false)
+		"Only owned chassis and implemented modifications can be equipped.",
+		Vector2(0.76, 0.77), Vector2(viewport_size.x * 0.405, 36), 14, true)
+	_add_button(layer, viewport_size, controls, "Back", Vector2(0.15, 0.92),
+		Vector2(190, 48), on_back, false)
+	_add_label(layer, viewport_size, controls,
+		"Swipe the tank bay to preview future chassis • Upgrades persist across missions.",
+		Vector2(0.625, 0.921), Vector2(viewport_size.x * 0.69, 44), 14, true)
 	return controls
+
+static func _add_panel(
+	layer: CanvasLayer, viewport_size: Vector2, controls: Array[Control],
+	anchor: Vector2, panel_size: Vector2
+) -> void:
+	var panel: Panel = Panel.new()
+	panel.size = panel_size
+	panel.position = _anchored_position(viewport_size, anchor, panel_size)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.045, 0.081, 0.087, 0.93)
+	style.border_color = Color(0.46, 0.56, 0.43, 0.72)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(11)
+	panel.add_theme_stylebox_override("panel", style)
+	layer.add_child(panel)
+	controls.append(panel)
 
 static func summary_text(
 	player_index: int,
@@ -128,6 +187,7 @@ static func _add_button(
 	button.size = button_size
 	button.position = _anchored_position(viewport_size, anchor, button_size)
 	button.focus_mode = Control.FOCUS_NONE
+	button.clip_text = true
 	_style_button(button)
 	if not is_disabled and on_pressed.is_valid():
 		button.pressed.connect(on_pressed)
@@ -153,4 +213,4 @@ static func _style_button(button: Button) -> void:
 	button.add_theme_stylebox_override("focus", normal)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_color_override("font_color", Color.WHITE)
-	button.add_theme_font_size_override("font_size", 24)
+	button.add_theme_font_size_override("font_size", 17)
