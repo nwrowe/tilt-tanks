@@ -9,7 +9,7 @@ const MAP_SIZE: Vector2 = Vector2(2200.0, 540.0)
 var level_selected: Callable
 var dragging: bool = false
 
-func configure(viewport_size: Vector2, on_level_selected: Callable) -> void:
+func configure(viewport_size: Vector2, on_level_selected: Callable, highest_unlocked_level: int = 1) -> void:
 	level_selected = on_level_selected
 	position = Vector2.ZERO
 	size = viewport_size
@@ -31,7 +31,7 @@ func configure(viewport_size: Vector2, on_level_selected: Callable) -> void:
 	_add_campaign_route_segment(map_root, Vector2(1185.0, 295.0), Vector2(1545.0, 350.0))
 	_add_campaign_route_segment(map_root, Vector2(1545.0, 350.0), Vector2(1900.0, 270.0))
 	_add_campaign_level_node(map_root, 1, "Training\nGrounds", Vector2(175.0, 342.0), true)
-	_add_campaign_level_node(map_root, 2, "Ridge\nAmbush", Vector2(500.0, 312.0), false)
+	_add_campaign_level_node(map_root, 2, "Ridge\nAmbush", Vector2(500.0, 312.0), highest_unlocked_level >= 2)
 	_add_campaign_level_node(map_root, 3, "Frozen\nPass", Vector2(825.0, 365.0), false)
 	_add_campaign_level_node(map_root, 4, "Factory\nSiege", Vector2(1185.0, 295.0), false)
 	_add_campaign_level_node(map_root, 5, "Canyon\nRun", Vector2(1545.0, 350.0), false)

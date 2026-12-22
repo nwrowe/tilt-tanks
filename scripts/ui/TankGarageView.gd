@@ -1,8 +1,8 @@
 extends RefCounted
 class_name TankGarageView
 
-## Read-only garage presentation. The caller owns tank state, navigation, and
-## menu cleanup; this builder returns the controls it creates in the menu layer.
+## Campaign garage presentation. Purchases are delegated to the progression
+## owner; this view never mutates credits or the tank build directly.
 const PREVIEW_UPGRADES: Array[String] = [
 	"stabilized_barrel_mk1",
 	"reinforced_armor_mk1",
@@ -18,24 +18,36 @@ static func build_ui(
 	classes: Dictionary,
 	upgrades: Dictionary,
 	crew: Dictionary,
-	on_back: Callable
+	on_back: Callable,
+	on_purchase: Callable = Callable()
 ) -> Array[Control]:
 	var controls: Array[Control] = []
 	_add_label(layer, viewport_size, controls, "Tank Garage", Vector2(0.5, 0.25), Vector2(520, 58), 32, false)
 	_add_label(layer, viewport_size, controls, summary_text(player_index, build, classes, upgrades, crew), Vector2(0.33, 0.55), Vector2(360, 260), 17, true)
-	_add_label(layer, viewport_size, controls, "Available Upgrades", Vector2(0.70, 0.40), Vector2(310, 36), 22, false)
+	_add_label(layer, viewport_size, controls, "Upgrade Workshop", Vector2(0.70, 0.40), Vector2(310, 36), 22, false)
 
 	var y_anchor: float = 0.49
 	for upgrade_id: String in PREVIEW_UPGRADES:
 		var upgrade: TankUpgradeDefinition = TankProgressionRegistry.get_upgrade(upgrades, upgrade_id)
 		if upgrade == null:
 			continue
+		var installed: bool = build.has_upgrade(upgrade_id)
+		var supported: bool = CampaignProgressionSession.AVAILABLE_UPGRADES.has(upgrade_id)
+		var affordable: bool = build.credits >= upgrade.purchase_cost
+		var compatible: bool = TankProgressionRegistry.can_install_upgrade(build, upgrade, classes)
+		var can_purchase: bool = supported and affordable and compatible and on_purchase.is_valid()
+		var text_label: String = "%s  -  %d cr" % [upgrade.display_name, upgrade.purchase_cost]
+		if installed:
+			text_label = "%s  -  Installed" % upgrade.display_name
+		elif not supported:
+			text_label = "%s  -  Coming later" % upgrade.display_name
+		var action: Callable = func() -> void:
+			on_purchase.call(upgrade_id)
 		_add_button(layer, viewport_size, controls,
-			"%s  -  %d cr" % [upgrade.display_name, upgrade.purchase_cost],
-			Vector2(0.70, y_anchor), Vector2(320, 44), Callable(), true)
+			text_label, Vector2(0.70, y_anchor), Vector2(320, 44), action, not can_purchase)
 		y_anchor += 0.085
 	_add_label(layer, viewport_size, controls,
-		"Purchase flow coming next; this screen establishes the garage location and upgrade list.",
+		"Win campaign missions for credits. Owned upgrades carry into future missions.",
 		Vector2(0.70, 0.78), Vector2(340, 64), 15, true)
 	_add_button(layer, viewport_size, controls, "Back", Vector2(0.5, 0.86),
 		Vector2(210, 58), on_back, false)
