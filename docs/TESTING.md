@@ -1,8 +1,8 @@
 # Headless gameplay integration tests
 
 Tests run under Godot **4.6.3** in GitHub Actions for pull requests and pushes
-to `main`. The first CI workflow and pure-data tests live in `tests/smoke.gd`;
-these new checks exercise the actual active scene.
+to `main`. `tests/smoke.gd` checks standalone policy/data contracts;
+the other suites exercise the actual six-layer active scene and real ENet transport.
 
 Locally, with Godot in your PATH:
 
@@ -10,13 +10,14 @@ Locally, with Godot in your PATH:
 godot --headless --path . --import
 godot --headless --path . --script res://tests/smoke.gd
 godot --headless --path . --script res://tests/runtime_integration.gd
+godot --headless --path . --script res://tests/campaign_progression.gd
 godot --headless --path . --script res://tests/network_contracts.gd
 godot --headless --path . --quit-after 3
 ```
 
 ## What these tests actually cover
 
-- `runtime_integration.gd`: loads and enters the real 19-layer game scene,
+- `runtime_integration.gd`: loads and enters the real six-layer game scene,
   navigates single player > campaign > garage > campaign, checks level nodes,
   sends a screen-drag event to the campaign map, launches Level 1, then enters
   hotseat, alternates turns, verifies each player's selected weapon, passes the
@@ -34,11 +35,11 @@ and input during assertions.
 
 ## Explicit gaps
 
-- Terrain deformation assertions, end-of-match winner resolution, advanced special weapons,
-  realtime AI, actual touchscreen hardware, and visual appearance are **not**
-  verified by the suite yet.
-- Snapshot contract tests are not two-peer multiplayer tests; add separate
-  localhost ENet and rendered screenshot tests as the next test layers.
+- Many weapon, terrain, damage, AI, campaign-progress and winner-state paths
+  have active-scene assertions. Actual touchscreen hardware, visual appearance,
+  and long-duration game balance are **not** verified by headless CI.
+- Snapshot contract tests are separate from the real two-process ENet transport
+  regression already included in CI. Rendered screenshot tests remain future work.
 - Android sensor and packaging checks still need emulator/device coverage.
 - Test failures should block a refactor PR until fixed; avoid weakening an
   assertion merely to obtain a green build.
