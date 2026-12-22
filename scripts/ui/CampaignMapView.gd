@@ -8,9 +8,14 @@ const MAP_SIZE: Vector2 = Vector2(2200.0, 540.0)
 
 var level_selected: Callable
 var dragging: bool = false
+var best_stars: Dictionary = {}
 
-func configure(viewport_size: Vector2, on_level_selected: Callable, highest_unlocked_level: int = 1) -> void:
+func configure(
+	viewport_size: Vector2, on_level_selected: Callable,
+	highest_unlocked_level: int = 1, earned_stars: Dictionary = {}
+) -> void:
 	level_selected = on_level_selected
+	best_stars = earned_stars.duplicate()
 	position = Vector2.ZERO
 	size = viewport_size
 	custom_minimum_size = viewport_size
@@ -25,6 +30,9 @@ func configure(viewport_size: Vector2, on_level_selected: Callable, highest_unlo
 	add_child(map_root)
 
 	_add_campaign_map_background(map_root)
+	_add_world_label(map_root, "WORLD 01    /    THE FRONTIER", Vector2(70.0, 136.0), 27)
+	_add_world_label(map_root, "THE ROAD TO THE FORTRESS  •  6 MISSION OUTPOSTS", Vector2(72.0, 176.0), 15)
+	_add_world_label(map_root, "SWIPE TO FOLLOW THE FRONT LINE", Vector2(1600.0, 150.0), 18)
 	_add_campaign_route_segment(map_root, Vector2(175.0, 342.0), Vector2(500.0, 312.0))
 	_add_campaign_route_segment(map_root, Vector2(500.0, 312.0), Vector2(825.0, 365.0))
 	_add_campaign_route_segment(map_root, Vector2(825.0, 365.0), Vector2(1185.0, 295.0))
@@ -36,6 +44,8 @@ func configure(viewport_size: Vector2, on_level_selected: Callable, highest_unlo
 	_add_campaign_level_node(map_root, 4, "Factory\nSiege", Vector2(1185.0, 295.0), false)
 	_add_campaign_level_node(map_root, 5, "Canyon\nRun", Vector2(1545.0, 350.0), false)
 	_add_campaign_level_node(map_root, 6, "Final\nFortress", Vector2(1900.0, 270.0), false)
+	_add_world_label(map_root, "★ EARNED      ☆ NOT YET EARNED      •      REPLAY TO IMPROVE YOUR RECORD",
+		Vector2(75.0, 460.0), 16)
 
 func handle_scroll_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
@@ -87,6 +97,72 @@ func _add_campaign_map_background(parent: Control) -> void:
 	_add_campaign_mountain(parent, Vector2(1110.0, 250.0), 270.0, 148.0)
 	_add_campaign_mountain(parent, Vector2(1510.0, 286.0), 250.0, 118.0)
 	_add_campaign_mountain(parent, Vector2(1910.0, 246.0), 285.0, 150.0)
+	# Layered river, wooded hills, and settlement markers. Everything is
+	# editable vector geometry and scales cleanly without a background PNG.
+	var river_edge: Line2D = Line2D.new()
+	river_edge.width = 44.0
+	river_edge.default_color = Color(0.13, 0.27, 0.33, 0.95)
+	for point: Vector2 in [
+		Vector2(0.0, 412.0), Vector2(240.0, 443.0), Vector2(460.0, 400.0),
+		Vector2(705.0, 426.0), Vector2(960.0, 470.0), Vector2(1250.0, 414.0),
+		Vector2(1540.0, 462.0), Vector2(1860.0, 422.0), Vector2(2200.0, 467.0)
+	]:
+		river_edge.add_point(point)
+	parent.add_child(river_edge)
+	var river_glint: Line2D = Line2D.new()
+	river_glint.width = 7.0
+	river_glint.default_color = Color(0.46, 0.65, 0.69, 0.55)
+	for point: Vector2 in river_edge.points:
+		river_glint.add_point(point + Vector2(0.0, -8.0))
+	parent.add_child(river_glint)
+	for location: Vector2 in [
+		Vector2(60, 320), Vector2(112, 308), Vector2(260, 286),
+		Vector2(360, 335), Vector2(600, 300), Vector2(705, 350),
+		Vector2(960, 306), Vector2(1040, 351), Vector2(1300, 328),
+		Vector2(1432, 307), Vector2(1735, 325), Vector2(2110, 334)
+	]:
+		_add_pine(parent, location)
+	for location: Vector2 in [Vector2(286, 385), Vector2(650, 385), Vector2(1360, 396), Vector2(1735, 409)]:
+		_add_rock(parent, location)
+
+func _add_world_label(parent: Control, label_text: String, at: Vector2, font_size: int) -> void:
+	var label: Label = Label.new()
+	label.text = label_text
+	label.position = at
+	label.size = Vector2(930.0, 46.0)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color(0.93, 0.91, 0.75, 0.96))
+	label.add_theme_color_override("font_shadow_color", Color(0.02, 0.03, 0.04, 0.85))
+	label.add_theme_constant_override("shadow_offset_x", 2)
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	parent.add_child(label)
+
+func _add_pine(parent: Control, point: Vector2) -> void:
+	var trunk: Line2D = Line2D.new()
+	trunk.width = 4.0
+	trunk.default_color = Color(0.17, 0.18, 0.12)
+	trunk.add_point(point + Vector2(0, 4))
+	trunk.add_point(point + Vector2(0, 29))
+	parent.add_child(trunk)
+	var tree: Polygon2D = Polygon2D.new()
+	tree.polygon = PackedVector2Array([
+		point + Vector2(0, -38), point + Vector2(-22, 5),
+		point + Vector2(-12, 2), point + Vector2(-31, 20),
+		point + Vector2(29, 20), point + Vector2(12, 2),
+		point + Vector2(22, 5)
+	])
+	tree.color = Color(0.11, 0.29, 0.23, 0.92)
+	parent.add_child(tree)
+
+func _add_rock(parent: Control, point: Vector2) -> void:
+	var rock: Polygon2D = Polygon2D.new()
+	rock.polygon = PackedVector2Array([
+		point + Vector2(-30, 14), point + Vector2(-12, -15),
+		point + Vector2(12, -22), point + Vector2(34, 12)
+	])
+	rock.color = Color(0.35, 0.38, 0.33, 0.85)
+	parent.add_child(rock)
 
 func _add_map_color_band(parent: Control, color: Color, y: float, height: float) -> void:
 	var band: ColorRect = ColorRect.new()
@@ -110,33 +186,37 @@ func _add_campaign_mountain(parent: Control, center: Vector2, width: float, heig
 
 func _add_campaign_route_segment(parent: Control, start: Vector2, finish: Vector2) -> void:
 	var route: Line2D = Line2D.new()
-	route.width = 11.0
-	route.default_color = Color(0.98, 0.78, 0.25, 0.78)
+	route.width = 9.0
+	route.default_color = Color(0.92, 0.75, 0.38, 0.90)
 	route.add_point(start)
+	route.add_point(start.lerp(finish, 0.32) + Vector2(0.0, -35.0))
+	route.add_point(start.lerp(finish, 0.66) + Vector2(0.0, 28.0))
 	route.add_point(finish)
 	parent.add_child(route)
 
 func _add_campaign_level_node(parent: Control, level_index: int, label_text: String, center: Vector2, unlocked: bool) -> void:
 	var button: Button = Button.new()
-	button.text = "%d\n%s" % [level_index, label_text]
-	button.position = center - Vector2(48.0, 48.0)
-	button.size = Vector2(96.0, 96.0)
+	var star_count: int = clampi(int(best_stars.get(str(level_index), 0)), 0, 3)
+	var rating: String = "★".repeat(star_count) + "☆".repeat(3 - star_count)
+	button.text = "%d\n%s\n%s" % [level_index, label_text, rating if star_count > 0 else "LOCKED" if not unlocked else "NEW"]
+	button.position = center - Vector2(58.0, 57.0)
+	button.size = Vector2(116.0, 114.0)
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = not unlocked
 	button.mouse_filter = Control.MOUSE_FILTER_PASS if unlocked else Control.MOUSE_FILTER_IGNORE
-	_style_campaign_level_button(button, unlocked)
+	_style_campaign_level_button(button, unlocked, star_count > 0)
 	parent.add_child(button)
 	if unlocked:
 		button.pressed.connect(func() -> void:
 			level_selected.call(level_index)
 		)
 
-func _style_campaign_level_button(button: Button, unlocked: bool) -> void:
+func _style_campaign_level_button(button: Button, unlocked: bool, completed: bool = false) -> void:
 	var normal: StyleBoxFlat = StyleBoxFlat.new()
-	normal.bg_color = Color(0.12, 0.32, 0.20, 0.94) if unlocked else Color(0.16, 0.16, 0.18, 0.82)
-	normal.border_color = Color(1.0, 0.86, 0.25, 0.95) if unlocked else Color(0.62, 0.62, 0.66, 0.55)
+	normal.bg_color = Color(0.28, 0.27, 0.13, 0.96) if completed else Color(0.12, 0.29, 0.24, 0.96) if unlocked else Color(0.13, 0.15, 0.17, 0.88)
+	normal.border_color = Color(0.99, 0.83, 0.34, 0.96) if completed else Color(0.72, 0.87, 0.64, 0.85) if unlocked else Color(0.55, 0.61, 0.61, 0.53)
 	normal.set_border_width_all(3)
-	normal.set_corner_radius_all(42)
+	normal.set_corner_radius_all(22)
 	var pressed: StyleBoxFlat = normal.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color(0.20, 0.48, 0.28, 0.98)
 	button.add_theme_stylebox_override("normal", normal)
@@ -144,4 +224,4 @@ func _style_campaign_level_button(button: Button, unlocked: bool) -> void:
 	button.add_theme_stylebox_override("focus", normal)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_color_override("font_color", Color.WHITE if unlocked else Color(0.82, 0.82, 0.86, 0.75))
-	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_font_size_override("font_size", 15)
