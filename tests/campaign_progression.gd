@@ -87,6 +87,19 @@ func _run() -> void:
 		armor_button.emit_signal("pressed")
 	_check(live_profile.build.has_upgrade("reinforced_armor_mk1") and live_profile.build.credits == 40,
 		"garage button purchases armor and debits persistent profile")
+	var garage_text: String = TankGarageView.summary_text(
+		0, live_profile.build, classes, upgrades, TankProgressionRegistry.build_default_crew()
+	)
+	_check(garage_text.contains("Combat Health: 118"), "garage reports the same HP as live campaign combat")
+	var preview: GarageTankPreview = null
+	for entry: Variant in (game.get("menu_buttons") as Array):
+		if entry is GarageTankPreview:
+			preview = entry as GarageTankPreview
+			break
+	_check(preview != null and preview.selected_index == 0, "workshop initially previews equipped Scout")
+	if preview != null:
+		preview.step(1)
+		_check(preview.selected_index == 1, "workshop can browse locked Medium preview without buying it")
 	game.call("_show_campaign_hub_menu")
 	var map_view: ScrollContainer = game.get("campaign_map_scroll") as ScrollContainer
 	_check(map_view != null, "campaign map exists")
@@ -156,6 +169,9 @@ func _run() -> void:
 	_check(retry_present and map_present, "campaign end dialog offers Retry Level and Campaign Map")
 	_check((game.get("end_label") as Label).text.contains("★"),
 		"victory popup displays achieved star rating")
+	_check((game.get("end_label") as Label).text.contains("Time") and
+		(game.get("end_label") as Label).text.contains("HP"),
+		"result explains the time and health conditions for star rating")
 	game.call("_return_to_main_menu")
 	_check(game.get("campaign_map_scroll") != null, "campaign map action returns to mission selection")
 
