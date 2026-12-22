@@ -716,7 +716,7 @@ func _show_tank_garage_menu() -> void:
 		menu_layer,
 		get_viewport_rect().size,
 		0,
-		_tank_build_for_player(0),
+		campaign_progression.build,
 		tank_classes,
 		tank_upgrades,
 		tank_crew,
