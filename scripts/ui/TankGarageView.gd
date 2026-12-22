@@ -54,9 +54,12 @@ static func build_ui(
 		func() -> void: preview.step(1), false)
 
 	var stats: Dictionary = TankProgressionRegistry.effective_stats(build, classes, upgrades, crew)
+	var equipped_class: TankClassDefinition = TankProgressionRegistry.get_tank_class(classes, build.tank_class_id)
+	var base_hp: float = float(equipped_class.base_stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0))
+	var equipped_hp: float = 100.0 + maxf(0.0, float(stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, base_hp)) - base_hp)
 	_add_label(layer, viewport_size, controls,
-		"HP %.0f     ARMOR %.0f%%     ENGINE %.2fx" % [
-			float(stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0)),
+		"COMBAT HP %.0f     ARMOR %.0f%%     ENGINE %.2fx" % [
+			equipped_hp,
 			float(stats.get(TankProgressionRegistry.STAT_DAMAGE_RESIST, 0.0)) * 100.0,
 			float(stats.get(TankProgressionRegistry.STAT_ENGINE_POWER, 1.0))
 		],
@@ -126,7 +129,9 @@ static func summary_text(
 	lines.append("Class: %s  (Tier %d)" % [tank_class.display_name, tank_class.tier])
 	lines.append("Credits: %d" % build.credits)
 	lines.append("")
-	lines.append("Health: %.0f" % float(stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0)))
+	var class_base_hp: float = float(tank_class.base_stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0))
+	var live_hp: float = 100.0 + maxf(0.0, float(stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, class_base_hp)) - class_base_hp)
+	lines.append("Combat Health: %.0f" % live_hp)
 	lines.append("Armor: %.0f%%" % (100.0 * float(stats.get(TankProgressionRegistry.STAT_DAMAGE_RESIST, 0.0))))
 	lines.append("Fire Power: %.2fx" % float(stats.get(TankProgressionRegistry.STAT_FIRE_POWER, 1.0)))
 	lines.append("Aim Stability: %.2fx" % float(stats.get(TankProgressionRegistry.STAT_AIM_STABILITY, 1.0)))
