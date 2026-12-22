@@ -584,7 +584,7 @@ func _test_level_session_configs() -> void:
 	game.call("_on_hotseat_pressed")
 	var session: LevelSession = game.get("level_session") as LevelSession
 	_check(session != null, "active game composes a level session")
-	_check(session.definitions.size() == 4, "level session provides all four existing level profiles")
+	_check(session.definitions.size() == 6, "level session includes four arena profiles and two campaign missions")
 
 	game.call("_select_level", LevelRegistry.LEVEL_WIDE_HILLS)
 	game.call("reset_match")
