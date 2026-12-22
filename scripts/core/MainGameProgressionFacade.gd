@@ -319,6 +319,9 @@ func _add_menu_line_edit(text: String, placeholder: String, anchor: Vector2, siz
 	return field
 
 func _on_online_host_pressed() -> void:
+	# A campaign loadout must never leak into an online duel.
+	if active_mode_state.is_mode(ModeControllerRegistry.MODE_CAMPAIGN):
+		_select_level(LevelRegistry.LEVEL_DEFAULT)
 	_online_disconnect()
 	_online_connect_multiplayer_signals()
 	var port: int = _online_menu_port()
