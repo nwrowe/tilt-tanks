@@ -49,55 +49,107 @@ func _commit_drag() -> void:
 func _draw() -> void:
 	var w: float = size.x
 	var h: float = size.y
-	var key: String = IDS[selected_index]
-	var tank_class: TankClassDefinition = TankProgressionRegistry.get_tank_class(classes, key)
-	var is_equipped: bool = key == current_class_id
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.042, 0.046, 0.25), true)
-	draw_line(Vector2(w * 0.08, h * 0.78), Vector2(w * 0.92, h * 0.78),
-		Color(0.64, 0.68, 0.48, 0.54), 2.0)
-	# Different hull proportions preview the four classes before purchasing.
-	var hull_w: float = [214.0, 242.0, 274.0, 302.0][selected_index]
-	var hull_h: float = [42.0, 51.0, 59.0, 65.0][selected_index]
-	var center: Vector2 = Vector2(w * 0.50, h * 0.54)
-	var left: float = center.x - hull_w * 0.5
-	var tracks_y: float = center.y + hull_h * 0.38
-	var hull_color: Color = Color(0.34, 0.47, 0.36) if is_equipped else Color(0.25, 0.31, 0.33)
-	var shadow_color: Color = Color(0.11, 0.16, 0.16)
-	draw_rect(Rect2(Vector2(left + 8.0, tracks_y - 1.0), Vector2(hull_w - 16.0, 36.0)),
-		Color(0.09, 0.13, 0.13), true)
-	for i: int in range(7):
-		var wheel_x: float = left + 34.0 + float(i) * (hull_w - 68.0) / 6.0
-		draw_circle(Vector2(wheel_x, tracks_y + 16.0), 13.5, Color(0.31, 0.35, 0.32))
-		draw_circle(Vector2(wheel_x, tracks_y + 16.0), 7.0, Color(0.12, 0.16, 0.16))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(left, center.y + 8.0), Vector2(left + 22.0, center.y - hull_h * 0.6),
-		Vector2(left + hull_w - 35.0, center.y - hull_h * 0.54),
-		Vector2(left + hull_w, center.y + 3.0),
-		Vector2(left + hull_w - 17.0, tracks_y + 9.0),
-		Vector2(left + 17.0, tracks_y + 9.0)
-	]), hull_color)
-	draw_line(Vector2(left + 27.0, center.y - hull_h * 0.34),
-		Vector2(left + hull_w - 28.0, center.y - hull_h * 0.27),
-		Color(0.66, 0.72, 0.51, 0.51), 3.0)
-	var turret_w: float = hull_w * 0.42
-	var turret_y: float = center.y - hull_h * 0.83
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(center.x - turret_w * 0.54, turret_y + 18.0),
-		Vector2(center.x - turret_w * 0.36, turret_y - 18.0),
-		Vector2(center.x + turret_w * 0.35, turret_y - 18.0),
-		Vector2(center.x + turret_w * 0.58, turret_y + 18.0)
-	]), hull_color.lightened(0.12))
-	draw_line(Vector2(center.x + turret_w * 0.52, turret_y - 3.0),
-		Vector2(center.x + turret_w * 0.52 + 77.0, turret_y - 25.0),
-		Color(0.24, 0.34, 0.28), 11.0)
-	draw_line(Vector2(center.x + turret_w * 0.52, turret_y - 3.0),
-		Vector2(center.x + turret_w * 0.52 + 77.0, turret_y - 25.0),
-		Color(0.61, 0.70, 0.52), 3.0)
-	draw_rect(Rect2(Vector2(center.x - 13.0, turret_y - 14.0), Vector2(26.0, 9.0)), shadow_color, true)
+	var equipped: bool = IDS[selected_index] == current_class_id
 	var font: Font = ThemeDB.fallback_font
-	var name_text: String = tank_class.display_name.to_upper()
-	var subtext: String = "EQUIPPED • SWIPE TO BROWSE" if is_equipped else "LOCKED PREVIEW • NOT FOR SALE YET"
-	draw_string(font, Vector2(20.0, 31.0), name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 23,
-		Color(0.93, 0.95, 0.82))
-	draw_string(font, Vector2(20.0, 55.0), subtext, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
-		Color(0.75, 0.84, 0.77))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.015, 0.034, 0.036, 0.25), true)
+	# Hangar's overhead lighting is reflected in the metal service platform.
+	var base: Vector2 = Vector2(w * 0.5, h * 0.79)
+	draw_colored_polygon(PackedVector2Array([
+		base + Vector2(-w * 0.43, -8), base + Vector2(w * 0.43, -8),
+		base + Vector2(w * 0.34, 10), base + Vector2(-w * 0.35, 10)
+	]), Color(0.09, 0.12, 0.12, 0.85))
+	draw_line(base + Vector2(-w * 0.4, -9), base + Vector2(w * 0.4, -9),
+		Color(0.72, 0.70, 0.44, 0.44), 2.0, true)
+	if not equipped:
+		# No visible future chassis, model name, or silhouette: just mystery.
+		draw_circle(Vector2(w * 0.50, h * 0.50), 65.0, Color(0.02, 0.055, 0.060, 0.69))
+		draw_arc(Vector2(w * 0.50, h * 0.50), 65.0, 0.3, TAU - 0.3,
+			70, Color(0.37, 0.43, 0.39, 0.60), 2.0, true)
+		draw_string(font, Vector2(w * 0.5 - 53.0, h * 0.52 + 32.0), "?",
+			HORIZONTAL_ALIGNMENT_CENTER, 106.0, 95, Color(0.97, 0.78, 0.27))
+		return
+
+	# The original Scout silhouette, refined with layered olive steel and
+	# pixel-era readable rivets, hatches, shadow planes and track geometry.
+	draw_string(font, Vector2(20.0, 32.0), "SCOUT", HORIZONTAL_ALIGNMENT_LEFT,
+		-1, 24, Color(1.0, 0.83, 0.42))
+	var center: Vector2 = Vector2(w * 0.48, h * 0.53)
+	var width: float = minf(w * 0.59, 234.0)
+	var left: float = center.x - width * 0.5
+	var track_y: float = center.y + 23.0
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(left - 13, track_y + 34), Vector2(left + width + 23, track_y + 34),
+		Vector2(left + width + 12, track_y + 48), Vector2(left + 12, track_y + 48)
+	]), Color(0.012, 0.032, 0.034, 0.57))
+	# Tread band and individually readable roadwheels.
+	draw_rect(Rect2(Vector2(left + 4, track_y - 1), Vector2(width - 4, 36)),
+		Color(0.055, 0.078, 0.069), true)
+	draw_rect(Rect2(Vector2(left + 11, track_y + 4), Vector2(width - 19, 27)),
+		Color(0.17, 0.205, 0.16), true)
+	for n: int in range(13):
+		var tx: float = left + 10 + float(n) * (width - 20) / 12.0
+		draw_line(Vector2(tx, track_y), Vector2(tx - 5, track_y + 33),
+			Color(0.027, 0.056, 0.051, 0.70), 3.0)
+	for n: int in range(7):
+		var wx: float = left + 29.0 + float(n) * (width - 58.0) / 6.0
+		var wheel: Vector2 = Vector2(wx, track_y + 17)
+		draw_circle(wheel + Vector2(1, 1.5), 15.0, Color(0.03, 0.055, 0.048))
+		draw_circle(wheel, 12.7, Color(0.34, 0.38, 0.30))
+		draw_circle(wheel + Vector2(-2, -2), 9.7, Color(0.47, 0.49, 0.36))
+		draw_circle(wheel, 5.5, Color(0.085, 0.13, 0.105))
+		draw_circle(wheel + Vector2(-1.5, -1.4), 2.4, Color(0.73, 0.71, 0.48))
+	# Hull silhouette, undercut and dark lower bevel.
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(left - 3, center.y + 8), Vector2(left + 24, center.y - 23),
+		Vector2(left + width - 37, center.y - 26),
+		Vector2(left + width + 10, center.y + 3),
+		Vector2(left + width - 12, track_y + 13), Vector2(left + 17, track_y + 13)
+	]), Color(0.11, 0.23, 0.17))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(left + 6, center.y + 2), Vector2(left + 28, center.y - 21),
+		Vector2(left + width - 43, center.y - 22),
+		Vector2(left + width - 15, center.y + 3),
+		Vector2(left + width - 32, track_y + 1), Vector2(left + 15, track_y + 1)
+	]), Color(0.33, 0.46, 0.33))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(left + 24, center.y - 23), Vector2(left + width - 43, center.y - 23),
+		Vector2(left + width - 65, center.y - 9), Vector2(left + 12, center.y - 4)
+	]), Color(0.56, 0.61, 0.42, 0.78))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(left + width - 66, center.y - 7),
+		Vector2(left + width - 40, center.y - 24),
+		Vector2(left + width - 13, center.y + 4),
+		Vector2(left + width - 31, track_y + 1)
+	]), Color(0.13, 0.27, 0.20, 0.91))
+	draw_line(Vector2(left + 24, center.y - 15), Vector2(left + width - 39, center.y - 15),
+		Color(0.81, 0.77, 0.47, 0.47), 2.0, true)
+	for n: int in range(5):
+		var bx: float = left + 37.0 + float(n) * (width - 77.0) / 4.0
+		draw_circle(Vector2(bx, center.y + 1.0), 2.1, Color(0.12, 0.20, 0.15))
+		draw_circle(Vector2(bx - 0.65, center.y + 0.25), 0.9, Color(0.83, 0.81, 0.51))
+	# Turret, roof panels, hatch, and long elevated barrel.
+	var turret_y: float = center.y - 35.0
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(center.x - 56, turret_y + 18), Vector2(center.x - 39, turret_y - 17),
+		Vector2(center.x + 30, turret_y - 19), Vector2(center.x + 56, turret_y + 16)
+	]), Color(0.13, 0.28, 0.21))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(center.x - 51, turret_y + 11), Vector2(center.x - 36, turret_y - 16),
+		Vector2(center.x + 23, turret_y - 17), Vector2(center.x + 46, turret_y + 11)
+	]), Color(0.40, 0.52, 0.36))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(center.x - 36, turret_y - 16), Vector2(center.x + 23, turret_y - 17),
+		Vector2(center.x + 8, turret_y - 8), Vector2(center.x - 43, turret_y - 7)
+	]), Color(0.62, 0.65, 0.44, 0.74))
+	draw_line(Vector2(center.x + 40, turret_y - 3), Vector2(center.x + 120, turret_y - 31),
+		Color(0.09, 0.17, 0.14), 14.0, true)
+	draw_line(Vector2(center.x + 40, turret_y - 6), Vector2(center.x + 118, turret_y - 33),
+		Color(0.51, 0.58, 0.38), 6.5, true)
+	draw_line(Vector2(center.x + 103, turret_y - 30), Vector2(center.x + 119, turret_y - 35),
+		Color(0.22, 0.29, 0.21), 9.0, true)
+	draw_circle(Vector2(center.x - 8, turret_y - 16), 9.5, Color(0.20, 0.29, 0.24))
+	draw_line(Vector2(center.x - 17, turret_y - 18), Vector2(center.x + 1, turret_y - 18),
+		Color(0.81, 0.75, 0.46, 0.44), 2.0)
+	draw_line(Vector2(center.x - 10, turret_y - 23), Vector2(center.x - 16, turret_y - 45),
+		Color(0.15, 0.26, 0.22), 2.0)
+	draw_circle(Vector2(center.x - 16, turret_y - 45), 2.5, Color(0.99, 0.74, 0.22))
