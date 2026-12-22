@@ -1,6 +1,7 @@
 extends SceneTree
 ## First campaign vertical-slice regression: rewards, save, workshop, live match.
 const TEST_SAVE_PATH: String = "user://tilt_tanks_campaign_ci_test.json"
+const TEST_LEGACY_PATH: String = "user://tilt_tanks_campaign_legacy_ci_test.json"
 
 var checks: int = 0
 var failures: Array[String] = []
@@ -10,6 +11,14 @@ func _init() -> void:
 
 func _run() -> void:
 	_clear_test_save()
+	_check(CampaignProgressionSession.evaluate_stars(1, 55, 100, 120.0) == 3,
+		"good health and fast victory earn all three stars")
+	_check(CampaignProgressionSession.evaluate_stars(1, 20, 100, 120.0) == 2,
+		"fast but heavily damaged victory earns two stars")
+	_check(CampaignProgressionSession.evaluate_stars(1, 75, 100, 200.0) == 2,
+		"slow but healthy victory earns two stars")
+	_check(CampaignProgressionSession.evaluate_stars(1, 20, 100, 200.0) == 1,
+		"slow, battered victory still clears at one star")
 	var classes: Dictionary = TankProgressionRegistry.build_default_tank_classes()
 	var upgrades: Dictionary = TankProgressionRegistry.build_default_upgrades()
 	var progress: CampaignProgressionSession = CampaignProgressionSession.new()
@@ -21,11 +30,17 @@ func _run() -> void:
 	_check(not progress.purchase_upgrade("reinforced_armor_mk1", classes, upgrades), "insufficient credits prevent purchase")
 	_check(progress.begin_level(1), "Training Grounds starts")
 	_check(progress.award_active_win() == CampaignProgressionSession.TRAINING_REWARD, "first victory awards credits")
-	_check(progress.award_active_win() == 0, "replayed level cannot duplicate rewards")
+	_check(progress.award_active_win() == 0, "replaying at the same stars cannot duplicate rewards")
+	_check(progress.stars_for_level(1) == 1, "first victory is recorded as one star")
 	_check(progress.can_play(2), "Training Grounds completion unlocks Ridge Ambush")
 	_check(progress.purchase_upgrade("reinforced_armor_mk1", classes, upgrades), "player can buy reinforced armor")
 	_check(progress.build.has_upgrade("reinforced_armor_mk1"), "armor is installed")
 	_check(progress.build.credits == 40, "purchase deducts the correct price")
+	_check(progress.begin_level(1), "cleared mission can be replayed")
+	_check(progress.award_active_win(3) == 180, "higher replay rating pays only the unclaimed star difference")
+	_check(progress.award_active_win(2) == 0, "lower replay rating cannot lower record or pay again")
+	_check(progress.stars_for_level(1) == 3, "replay best stars are retained")
+	_check(progress.build.credits == 220, "replay upgrade adds only unclaimed credits")
 	_check(not progress.purchase_upgrade("reinforced_armor_mk1", classes, upgrades), "a slot cannot buy the same armor twice")
 	_check(not progress.purchase_upgrade("cope_cage_mk1", classes, upgrades), "future upgrades cannot be bought early")
 	_check(progress.save_progress(), "campaign is saved")
@@ -34,8 +49,10 @@ func _run() -> void:
 	restored.storage_path = TEST_SAVE_PATH
 	_check(restored.load_progress(), "campaign reloads from disk")
 	_check(restored.can_play(2) and restored.completed_levels.has(1), "mission unlock and completion survive restart")
-	_check(restored.build.has_upgrade("reinforced_armor_mk1") and restored.build.credits == 40,
-		"owned armor and credits survive restart")
+	_check(restored.build.has_upgrade("reinforced_armor_mk1") and restored.build.credits == 220,
+		"owned armor and accumulated credits survive restart")
+	_check(restored.stars_for_level(1) == 3, "three-star rating persists across restarts")
+	_test_legacy_save_migration()
 
 	var scene: PackedScene = load("res://scenes/Main.tscn") as PackedScene
 	_check(scene != null, "active scene is available")
@@ -70,6 +87,19 @@ func _run() -> void:
 		armor_button.emit_signal("pressed")
 	_check(live_profile.build.has_upgrade("reinforced_armor_mk1") and live_profile.build.credits == 40,
 		"garage button purchases armor and debits persistent profile")
+	var garage_text: String = TankGarageView.summary_text(
+		0, live_profile.build, classes, upgrades, TankProgressionRegistry.build_default_crew()
+	)
+	_check(garage_text.contains("Combat Health: 118"), "garage reports the same HP as live campaign combat")
+	var preview: GarageTankPreview = null
+	for entry: Variant in (game.get("menu_buttons") as Array):
+		if entry is GarageTankPreview:
+			preview = entry as GarageTankPreview
+			break
+	_check(preview != null and preview.selected_index == 0, "workshop initially previews equipped Scout")
+	if preview != null:
+		preview.step(1)
+		_check(preview.selected_index == 1, "workshop can browse locked Medium preview without buying it")
 	game.call("_show_campaign_hub_menu")
 	var map_view: ScrollContainer = game.get("campaign_map_scroll") as ScrollContainer
 	_check(map_view != null, "campaign map exists")
@@ -87,6 +117,26 @@ func _run() -> void:
 		"Ridge Ambush launches its own terrain definition")
 	_check(bool(game.call("_is_active_mode", ModeControllerRegistry.MODE_CAMPAIGN)), "campaign retains realtime mode identity")
 	_check((game.get("tank_health") as Array)[0] == 118, "equipped armor adds 18 starting HP")
+	var pause_menu: Panel = game.get("menu_panel") as Panel
+	var pause_filter: ColorRect = game.get("pause_desaturation_mask") as ColorRect
+	var live_shells: Array[Dictionary] = game.get("rt_projectiles")
+	live_shells.append({"pos": Vector2(360.0, 200.0), "vel": Vector2(0.0, 90.0), "owner": 1})
+	var before_shell: Array[Dictionary] = live_shells.duplicate(true)
+	game.call("_toggle_menu")
+	_check(pause_menu.visible and pause_filter.visible, "hamburger pause applies desaturated screen mask")
+	var before_clock: float = float(game.get("campaign_elapsed_seconds"))
+	game.call("_process", 4.5)
+	_check(live_shells == before_shell, "airborne enemy shells stay frozen during pause")
+	_check(float(game.get("campaign_elapsed_seconds")) == before_clock,
+		"campaign time and star timer exclude paused time")
+	var pause_map_button: bool = false
+	for child: Node in pause_menu.get_children():
+		if child is Button and (child as Button).text == "Campaign Map":
+			pause_map_button = true
+	_check(pause_map_button, "campaign pause overlay offers Campaign Map")
+	game.call("_toggle_menu")
+	_check(not pause_filter.visible and not pause_menu.visible, "unpausing removes the grayscale mask")
+	live_shells.clear()
 	var builds: Array[TankBuildState] = game.get("player_tank_builds")
 	_check(builds[0].has_upgrade("reinforced_armor_mk1"), "campaign match receives the saved tank build")
 
@@ -104,11 +154,26 @@ func _run() -> void:
 	game.set("game_over", true)
 	game.call("_show_end_popup")
 	_check(live_profile.completed_levels.has(2), "winning Ridge Ambush records campaign progress")
-	_check(live_profile.build.credits == 40 + CampaignProgressionSession.RIDGE_REWARD,
-		"winning Ridge Ambush grants its one-time reward")
+	_check(live_profile.build.credits == 40 + CampaignProgressionSession.total_reward(2, 3),
+		"winning Ridge Ambush grants the first three-star reward")
 	game.call("_show_end_popup")
-	_check(live_profile.build.credits == 40 + CampaignProgressionSession.RIDGE_REWARD,
+	_check(live_profile.build.credits == 40 + CampaignProgressionSession.total_reward(2, 3),
 		"repeated end-popup calls cannot duplicate rewards")
+	var end_panel: Panel = game.get("end_panel") as Panel
+	var retry_present: bool = false
+	var map_present: bool = false
+	for child: Node in end_panel.get_children():
+		if child is Button:
+			retry_present = retry_present or (child as Button).text == "Retry Level"
+			map_present = map_present or (child as Button).text == "Campaign Map"
+	_check(retry_present and map_present, "campaign end dialog offers Retry Level and Campaign Map")
+	_check((game.get("end_label") as Label).text.contains("★"),
+		"victory popup displays achieved star rating")
+	_check((game.get("end_label") as Label).text.contains("Time") and
+		(game.get("end_label") as Label).text.contains("HP"),
+		"result explains the time and health conditions for star rating")
+	game.call("_return_to_main_menu")
+	_check(game.get("campaign_map_scroll") != null, "campaign map action returns to mission selection")
 
 	game.call("_on_quick_game_pressed")
 	_check((game.get("tank_health") as Array)[0] == 100, "Quick Game has its original health")
@@ -131,9 +196,34 @@ func _check(condition: bool, description: String) -> void:
 		failures.append(description)
 		push_error("Campaign regression failed: %s" % description)
 
+func _test_legacy_save_migration() -> void:
+	var file: FileAccess = FileAccess.open(TEST_LEGACY_PATH, FileAccess.WRITE)
+	if file == null:
+		_check(false, "legacy-save test file opens")
+		return
+	file.store_string(JSON.stringify({
+		"version": 1,
+		"completed_levels": [1],
+		"build": {
+			"player_index": 0, "tank_class_id": "scout",
+			"installed_upgrade_ids": ["reinforced_armor_mk1"], "credits": 40
+		}
+	}))
+	file.close()
+	var migrated: CampaignProgressionSession = CampaignProgressionSession.new()
+	migrated.storage_path = TEST_LEGACY_PATH
+	_check(migrated.load_progress(), "version-one campaign save migrates")
+	_check(migrated.stars_for_level(1) == 1 and migrated.build.credits == 40,
+		"legacy completion counts as a previously rewarded one-star clear")
+	_check(migrated.begin_level(1) and migrated.award_active_win(2) == 90,
+		"legacy replay pays only the new star-difference")
+	_check(migrated.build.has_upgrade("reinforced_armor_mk1"),
+		"legacy purchased armor survives migration")
+
 func _clear_test_save() -> void:
-	if FileAccess.file_exists(TEST_SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE_PATH))
+	for file_path: String in [TEST_SAVE_PATH, TEST_LEGACY_PATH]:
+		if FileAccess.file_exists(file_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file_path))
 
 func _finish() -> void:
 	if failures.is_empty():

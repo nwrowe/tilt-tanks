@@ -21,6 +21,9 @@ var tank_upgrades: Dictionary = {}
 var tank_crew: Dictionary = {}
 var player_tank_builds: Array[TankBuildState] = []
 var campaign_progression: CampaignProgressionSession = CampaignProgressionSession.new()
+var campaign_elapsed_seconds: float = 0.0
+var campaign_starting_health: int = 100
+var pause_desaturation_mask: ColorRect = null
 var tank_panel: Panel = null
 var tank_summary_label: Label = null
 var tank_setup_button: Button = null
@@ -44,15 +47,19 @@ var online_join_port_field: LineEdit = null
 func _ready() -> void:
 	_initialize_progression_state()
 	super._ready()
+	_build_pause_desaturation_mask()
 	_update_tank_setup_button_visibility()
 
 func reset_match() -> void:
+	campaign_elapsed_seconds = 0.0
 	hotseat_turn_start_pending = false
 	online_client_waiting_for_authority = false
 	_initialize_player_tank_builds()
 	super.reset_match()
 	_sync_match_state_tank_builds()
 	_apply_campaign_starting_health()
+	_update_campaign_pause_visual()
+	_refresh_campaign_end_buttons()
 	_update_tank_setup_button_visibility()
 	_refresh_tank_summary_panel()
 	_arm_hotseat_turn_start_prompt()
@@ -113,7 +120,53 @@ func _apply_campaign_starting_health() -> void:
 	# Keep the established 100 HP baseline for the first campaign chapter;
 	# add only the purchased armor's health delta.
 	tank_health[0] = 100 + maxi(0, roundi(improved_max - original_max))
+	campaign_starting_health = tank_health[0]
 	match_controller.sync_health_values(tank_health)
+
+func _build_pause_desaturation_mask() -> void:
+	if ui_layer == null or pause_desaturation_mask != null:
+		return
+	# Screen texture desaturation is a separate overlay behind pause controls.
+	# It never changes the world colors or motion state after unpausing.
+	pause_desaturation_mask = ColorRect.new()
+	pause_desaturation_mask.name = "PauseDesaturationMask"
+	pause_desaturation_mask.size = get_viewport_rect().size
+	pause_desaturation_mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause_desaturation_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_desaturation_mask.visible = false
+	var shader: Shader = Shader.new()
+	shader.code = "shader_type canvas_item;\nuniform sampler2D screen_texture : hint_screen_texture, filter_linear;\nvoid fragment() {\n  vec3 scene_color = texture(screen_texture, SCREEN_UV).rgb;\n  float luminance = dot(scene_color, vec3(0.299, 0.587, 0.114));\n  COLOR = vec4(mix(scene_color, vec3(luminance), 0.77) * 0.69, 1.0);\n}"
+	var material: ShaderMaterial = ShaderMaterial.new()
+	material.shader = shader
+	pause_desaturation_mask.material = material
+	ui_layer.add_child(pause_desaturation_mask)
+	ui_layer.move_child(pause_desaturation_mask, 0)
+
+func _is_local_match_paused() -> bool:
+	return not _is_online_duel_active() and menu_state == MENU_STATE_GAME and menu_panel != null and menu_panel.visible
+
+func _update_campaign_pause_visual() -> void:
+	if pause_desaturation_mask != null:
+		pause_desaturation_mask.visible = _is_local_match_paused()
+
+func _refresh_campaign_end_buttons() -> void:
+	var in_campaign: bool = _is_campaign_game_mode()
+	if end_panel != null:
+		for child: Node in end_panel.get_children():
+			if child is Button:
+				var button: Button = child as Button
+				if button.text == "Rematch" or button.text == "Retry Level":
+					button.text = "Retry Level" if in_campaign else "Rematch"
+				elif button.text == "Main Menu" or button.text == "Campaign Map":
+					button.text = "Campaign Map" if in_campaign else "Main Menu"
+	if menu_panel != null:
+		for child: Node in menu_panel.get_children():
+			if child is Button:
+				var button: Button = child as Button
+				if button.text == "Rematch" or button.text == "Restart Mission":
+					button.text = "Restart Mission" if in_campaign else "Rematch"
+				elif button.text == "Main Menu" or button.text == "Campaign Map":
+					button.text = "Campaign Map" if in_campaign else "Main Menu"
 
 func _apply_controller_radial_damage(
 	pos: Vector2, direct_radius: float, blast_radius: float,
@@ -166,14 +219,20 @@ func _build_overlay_ui() -> void:
 
 func _show_game_ui() -> void:
 	super._show_game_ui()
+	_refresh_campaign_end_buttons()
 	_update_tank_setup_button_visibility()
 
 func _return_to_main_menu() -> void:
+	var was_campaign: bool = _is_campaign_game_mode()
 	hotseat_turn_start_pending = false
 	_update_hotseat_start_turn_button()
 	_close_tank_summary_panel()
 	_online_disconnect()
+	if pause_desaturation_mask != null:
+		pause_desaturation_mask.visible = false
 	super._return_to_main_menu()
+	if was_campaign:
+		_show_campaign_hub_menu()
 	_update_tank_setup_button_visibility()
 	_update_hotseat_start_turn_button()
 
@@ -190,6 +249,13 @@ func _advance_turn() -> void:
 	# after clearing fallback state. Do not send a second pre-cleanup packet.
 
 func _process(delta: float) -> void:
+	if _is_local_match_paused():
+		# The hamburger pause freezes already-launched shells, AI, timers,
+		# particle effects and charge state, not just player input.
+		queue_redraw()
+		return
+	if _is_campaign_game_mode() and menu_state == MENU_STATE_GAME and not game_over:
+		campaign_elapsed_seconds += delta
 	if _is_online_duel_active() and not online_is_host:
 		_process_online_client(delta)
 		return
@@ -268,6 +334,16 @@ func _online_publish_authoritative_shot(
 
 func _update_ui() -> void:
 	super._update_ui()
+	if _is_campaign_game_mode() and menu_state == MENU_STATE_GAME and status_label != null:
+		if game_over:
+			if match_controller.winner_index() == AI_PLAYER_INDEX:
+				status_label.text = "Mission Failed — Enemy Tank victorious"
+			elif match_controller.winner_index() < 0:
+				status_label.text = "Mission Draw — No winner"
+			else:
+				status_label.text = "Mission Clear!  You: %d HP  Enemy: %d HP" % [tank_health[0], tank_health[1]]
+		else:
+			status_label.text = "Campaign • You: %d HP   Enemy: %d HP" % [tank_health[0], tank_health[1]]
 	if _is_online_duel_active() and menu_state == MENU_STATE_GAME:
 		_update_online_duel_status_ui()
 		return
@@ -691,7 +767,10 @@ func _build_campaign_map_scroll() -> void:
 	# behavior are implemented by CampaignMapView.
 	var view: CampaignMapView = CampaignMapView.new()
 	menu_layer.add_child(view)
-	view.configure(get_viewport_rect().size, _start_campaign_level, campaign_progression.highest_unlocked_level)
+	view.configure(
+		get_viewport_rect().size, _start_campaign_level,
+		campaign_progression.highest_unlocked_level, campaign_progression.best_stars
+	)
 	campaign_map_scroll = view
 	menu_buttons.append(view)
 
@@ -991,6 +1070,8 @@ func _toggle_menu() -> void:
 		tank_panel.visible = false
 	super._toggle_menu()
 	overlay_open = _any_overlay_open()
+	_refresh_campaign_end_buttons()
+	_update_campaign_pause_visual()
 	_update_hotseat_start_turn_button()
 
 func _toggle_weapon_menu() -> void:
@@ -1002,21 +1083,36 @@ func _toggle_weapon_menu() -> void:
 
 func _show_end_popup() -> void:
 	var first_show: bool = not end_popup_shown
-	var campaign_victory: bool = first_show and _is_campaign_game_mode() and match_controller.winner_index() == HUMAN_PLAYER_INDEX
+	var campaign_match: bool = _is_campaign_game_mode()
+	var campaign_victory: bool = first_show and campaign_match and match_controller.winner_index() == HUMAN_PLAYER_INDEX
 	_close_tank_summary_panel()
 	hotseat_turn_start_pending = false
 	_update_hotseat_start_turn_button()
 	super._show_end_popup()
-	if campaign_victory:
-		var reward: int = campaign_progression.award_active_win()
-		if reward > 0:
+	if campaign_match and first_show:
+		_refresh_campaign_end_buttons()
+		if campaign_victory:
+			var stars: int = CampaignProgressionSession.evaluate_stars(
+				campaign_progression.active_level,
+				tank_health[HUMAN_PLAYER_INDEX], campaign_starting_health,
+				campaign_elapsed_seconds
+			)
+			var reward: int = campaign_progression.award_active_win(stars)
 			campaign_progression.save_progress()
-			var level_name: String = "Training Grounds" if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else "Ridge Ambush"
-			end_label.text = "%s cleared! +%d credits\n%s" % [
-				level_name, reward,
-				"Ridge Ambush unlocked!" if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else "Mission complete!"
+			var rating: String = "★".repeat(stars) + "☆".repeat(3 - stars)
+			var health_percent: int = roundi(100.0 * float(tank_health[HUMAN_PLAYER_INDEX]) / float(maxi(1, campaign_starting_health)))
+			var target_seconds: int = 120 if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else 165
+			var health_status: String = "✓" if health_percent >= 55 else "×"
+			var time_status: String = "✓" if campaign_elapsed_seconds <= float(target_seconds) else "×"
+			end_label.text = "Mission Clear  %s  +%d cr\nHP %d%% %s   Time %ds/%ds %s" % [
+				rating, reward, health_percent, health_status,
+				ceili(campaign_elapsed_seconds), target_seconds, time_status
 			]
 			_refresh_tank_summary_panel()
+		elif match_controller.winner_index() == AI_PLAYER_INDEX:
+			end_label.text = "MISSION FAILED\nEnemy Tank defeated you."
+		else:
+			end_label.text = "MISSION DRAW\nNo victor. Retry to earn stars."
 	_update_tank_setup_button_visibility()
 	if _is_online_duel_active() and online_is_host:
 		_online_send_snapshot(true)
