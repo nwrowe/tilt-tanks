@@ -2,6 +2,12 @@
 
 Tilt Tanks is a Godot 4 mobile-first artillery/tank game demonstrator inspired by classic 2D tank games.
 
+## December 2026: first campaign progression loop
+
+The current development branch adds two playable campaign missions: **Training Grounds** and **Ridge Ambush**. Win Training Grounds to unlock Ridge Ambush and earn 180 credits; buy Reinforced Armor Mk I for 140 credits in the Tank Garage to enter the next battle with +18 starting HP and 4% damage resistance. Rewards and purchased equipment are saved locally, independently of quick/hotseat/online matches.
+
+See [the campaign vertical-slice notes](docs/CAMPAIGN_VERTICAL_SLICE_2026_12.md) for implementation details, gameplay limitations and tests. Other garage upgrades remain previews until their live effects are implemented.
+
 This repo currently represents a stable, mostly-working demonstrator baseline. It is a good point to preserve before adding larger gameplay, multiplayer, campaign, or monetization features.
 
 ## Stable demonstrator baseline
