@@ -1097,13 +1097,17 @@ func _show_end_popup() -> void:
 				tank_health[HUMAN_PLAYER_INDEX], campaign_starting_health,
 				campaign_elapsed_seconds
 			)
-			var previous_best: int = campaign_progression.stars_for_level(campaign_progression.active_level)
 			var reward: int = campaign_progression.award_active_win(stars)
 			campaign_progression.save_progress()
 			var rating: String = "★".repeat(stars) + "☆".repeat(3 - stars)
-			var reward_text: String = "+%d credits" % reward if reward > 0 else "Best reward already claimed"
-			var progress_text: String = "New record!" if stars > previous_best else "Replay for more stars"
-			end_label.text = "Mission Clear!  %s\n%s • %s" % [rating, reward_text, progress_text]
+			var health_percent: int = roundi(100.0 * float(tank_health[HUMAN_PLAYER_INDEX]) / float(maxi(1, campaign_starting_health)))
+			var target_seconds: int = 120 if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else 165
+			var health_status: String = "✓" if health_percent >= 55 else "×"
+			var time_status: String = "✓" if campaign_elapsed_seconds <= float(target_seconds) else "×"
+			end_label.text = "Mission Clear  %s  +%d cr\nHP %d%% %s   Time %ds/%ds %s" % [
+				rating, reward, health_percent, health_status,
+				ceili(campaign_elapsed_seconds), target_seconds, time_status
+			]
 			_refresh_tank_summary_panel()
 		elif match_controller.winner_index() == AI_PLAYER_INDEX:
 			end_label.text = "MISSION FAILED\nEnemy Tank defeated you."
