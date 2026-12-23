@@ -74,16 +74,6 @@ func scroll_by(delta_x: float) -> void:
 	scroll_horizontal = clampi(scroll_horizontal + int(round(delta_x)), 0, max_scroll)
 
 func _add_campaign_map_background(parent: Control) -> void:
-	if ResourceLoader.exists(MAP_BG_PATH):
-		var texture_rect: TextureRect = TextureRect.new()
-		texture_rect.texture = load(MAP_BG_PATH) as Texture2D
-		texture_rect.position = Vector2.ZERO
-		texture_rect.size = MAP_SIZE
-		texture_rect.stretch_mode = TextureRect.STRETCH_SCALE
-		texture_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		parent.add_child(texture_rect)
-		return
-
 	_add_map_color_band(parent, Color(0.08, 0.12, 0.24, 1.0), 0.0, 185.0)
 	_add_map_color_band(parent, Color(0.12, 0.20, 0.32, 1.0), 185.0, 155.0)
 	_add_map_color_band(parent, Color(0.20, 0.34, 0.18, 1.0), 340.0, 200.0)
