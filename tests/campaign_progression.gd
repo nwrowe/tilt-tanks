@@ -11,14 +11,20 @@ func _init() -> void:
 
 func _run() -> void:
 	_clear_test_save()
-	_check(CampaignProgressionSession.evaluate_stars(1, 55, 100, 120.0) == 3,
-		"good health and fast victory earn all three stars")
-	_check(CampaignProgressionSession.evaluate_stars(1, 20, 100, 120.0) == 2,
-		"fast but heavily damaged victory earns two stars")
-	_check(CampaignProgressionSession.evaluate_stars(1, 75, 100, 200.0) == 2,
-		"slow but healthy victory earns two stars")
-	_check(CampaignProgressionSession.evaluate_stars(1, 20, 100, 200.0) == 1,
-		"slow, battered victory still clears at one star")
+	_check(CampaignProgressionSession.evaluate_stars(100, 100) == 3,
+		"full starting HP earns three stars")
+	_check(CampaignProgressionSession.evaluate_stars(99, 100) == 2,
+		"any damage prevents a perfect three-star clear")
+	_check(CampaignProgressionSession.evaluate_stars(50, 100) == 2,
+		"exactly half HP earns two stars")
+	_check(CampaignProgressionSession.evaluate_stars(49, 100) == 1,
+		"less than half HP earns one star")
+	_check(CampaignProgressionSession.evaluate_stars(1, 100) == 1,
+		"winning with one HP still earns one star")
+	_check(CampaignProgressionSession.evaluate_stars(0, 100) == 0,
+		"a destroyed tank does not qualify for stars")
+	_check(CampaignProgressionSession.evaluate_stars(59, 118) == 2,
+		"armor-enhanced HP uses the upgraded full-health baseline")
 	var classes: Dictionary = TankProgressionRegistry.build_default_tank_classes()
 	var upgrades: Dictionary = TankProgressionRegistry.build_default_upgrades()
 	var progress: CampaignProgressionSession = CampaignProgressionSession.new()
@@ -98,8 +104,35 @@ func _run() -> void:
 			break
 	_check(preview != null and preview.selected_index == 0, "workshop initially previews equipped Scout")
 	if preview != null:
+		_check(preview.size == game.get_viewport_rect().size,
+			"tank drawing is directly over full-screen workshop background")
 		preview.step(1)
 		_check(preview.selected_index == 1, "workshop can browse locked Medium preview without buying it")
+		_check(preview.outgoing_index == 0 and preview.slide_fraction == 0.0,
+			"switching chassis begins with an outgoing tank frame")
+		preview._process(0.18)
+		_check(preview.slide_fraction > 0.0 and preview.slide_fraction < 1.0,
+			"tank slide interpolates instead of snapping")
+		preview._process(0.26)
+		_check(preview.outgoing_index == -1 and preview.slide_fraction == 1.0,
+			"tank slide completes and releases the outgoing frame")
+		var left_arrow: Button = null
+		var right_arrow: Button = null
+		var garage_layer: CanvasLayer = game.get("menu_layer") as CanvasLayer
+		for node: Node in garage_layer.find_children("*", "Button", true, false):
+			var button: Button = node as Button
+			if button.is_queued_for_deletion():
+				continue
+			if button.text == "‹":
+				left_arrow = button
+			elif button.text == "›":
+				right_arrow = button
+		_check(left_arrow != null and right_arrow != null,
+			"left and right clickable carousel arrows flank the tank")
+		if right_arrow != null:
+			right_arrow.pressed.emit()
+			_check(preview.selected_index == 2 and preview.outgoing_index == 1,
+				"right carousel arrow starts the same slide animation as swiping")
 	game.call("_show_campaign_hub_menu")
 	var map_view: ScrollContainer = game.get("campaign_map_scroll") as ScrollContainer
 	_check(map_view != null, "campaign map exists")
@@ -117,26 +150,10 @@ func _run() -> void:
 		"Ridge Ambush launches its own terrain definition")
 	_check(bool(game.call("_is_active_mode", ModeControllerRegistry.MODE_CAMPAIGN)), "campaign retains realtime mode identity")
 	_check((game.get("tank_health") as Array)[0] == 118, "equipped armor adds 18 starting HP")
-	var hud: CampaignStarHud = game.get("campaign_star_hud") as CampaignStarHud
 	game.call("_update_ui")
-	_check(hud != null and hud.visible and hud.projected_stars == 3,
-		"campaign shows three potential stars and live timer at mission start")
-	if hud != null:
-		_check(hud.target_seconds == 165.0, "Ridge Ambush HUD uses the same time threshold as reward scoring")
-	game.set("campaign_elapsed_seconds", 166.0)
-	game.call("_update_ui")
-	_check(hud != null and hud.projected_stars == 2, "timer deadline removes only the time bonus star")
-	var preview_impact: Vector2 = (game.get("tank_positions") as Array)[0]
-	game.call("_apply_controller_radial_damage", preview_impact, 24.0, 80.0, 80, 50, 4)
-	game.call("_update_ui")
-	_check((game.get("tank_health") as Array)[0] < 65,
-		"damage simulation actually reduces campaign health below the two-star threshold")
-	_check(hud != null and hud.projected_stars == 1,
-		"real combat damage removes the health bonus star")
-	game.call("reset_match")
-	game.call("_update_ui")
-	_check(hud != null and hud.projected_stars == 3,
-		"resetting the level restores live stars, health and mission timer")
+	var game_hud: CanvasLayer = game.get("ui_layer") as CanvasLayer
+	_check(game_hud.find_children("*", "CampaignStarHud", true, false).is_empty(),
+		"no stars or timer widget appears during gameplay")
 	var pause_menu: Panel = game.get("menu_panel") as Panel
 	var pause_filter: ColorRect = game.get("pause_desaturation_mask") as ColorRect
 	var live_shells: Array[Dictionary] = game.get("rt_projectiles")
@@ -144,11 +161,8 @@ func _run() -> void:
 	var before_shell: Array[Dictionary] = live_shells.duplicate(true)
 	game.call("_toggle_menu")
 	_check(pause_menu.visible and pause_filter.visible, "hamburger pause applies desaturated screen mask")
-	var before_clock: float = float(game.get("campaign_elapsed_seconds"))
 	game.call("_process", 4.5)
 	_check(live_shells == before_shell, "airborne enemy shells stay frozen during pause")
-	_check(float(game.get("campaign_elapsed_seconds")) == before_clock,
-		"campaign time and star timer exclude paused time")
 	var pause_map_button: bool = false
 	for child: Node in pause_menu.get_children():
 		if child is Button and (child as Button).text == "Campaign Map":
@@ -168,9 +182,9 @@ func _run() -> void:
 	_check(live_profile.build.credits == 40, "rematch does not reset campaign credits")
 
 	# Simulate a completed match only after the full runtime has initialized.
-	game.set("tank_health", [100, 0])
+	game.set("tank_health", [118, 0])
 	var controller: MatchController = game.get("match_controller") as MatchController
-	controller.sync_health_values([100, 0])
+	controller.sync_health_values([118, 0])
 	game.set("game_over", true)
 	game.call("_show_end_popup")
 	_check(live_profile.completed_levels.has(2), "winning Ridge Ambush records campaign progress")
@@ -187,18 +201,24 @@ func _run() -> void:
 			retry_present = retry_present or (child as Button).text == "Retry Level"
 			map_present = map_present or (child as Button).text == "Campaign Map"
 	_check(retry_present and map_present, "campaign end dialog offers Retry Level and Campaign Map")
-	_check((game.get("end_label") as Label).text.contains("★"),
-		"victory popup displays achieved star rating")
+	_check((game.get("end_label") as Label).text.contains("Mission Clear!") and
+		not (game.get("end_label") as Label).text.contains("★") and
+		not (game.get("end_label") as Label).text.contains("Time"),
+		"victory dialog awards credits but reveals stars only on the map")
 	game.call("_update_ui")
-	_check(hud != null and not hud.visible,
-		"live campaign stars hide while result popup is showing")
 	_check((game.get("status_label") as Label).text.is_empty(),
 		"victory result is not redundantly shown in the top-left status")
-	_check((game.get("end_label") as Label).text.contains("Time") and
-		(game.get("end_label") as Label).text.contains("HP"),
-		"result explains the time and health conditions for star rating")
 	game.call("_return_to_main_menu")
 	_check(game.get("campaign_map_scroll") != null, "campaign map action returns to mission selection")
+	var result_map: CampaignMapView = game.get("campaign_map_scroll") as CampaignMapView
+	var ridge: CampaignMissionMarker = null
+	for candidate: Node in result_map.find_children("*", "CampaignMissionMarker", true, false):
+		var marker: CampaignMissionMarker = candidate as CampaignMissionMarker
+		if marker.mission_index == 2:
+			ridge = marker
+			break
+	_check(ridge != null and ridge.star_count == 3,
+		"earned full-health three-star rating is displayed on the campaign map")
 
 	game.call("_on_quick_game_pressed")
 	_check((game.get("tank_health") as Array)[0] == 100, "Quick Game has its original health")

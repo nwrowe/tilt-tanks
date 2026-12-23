@@ -9,6 +9,10 @@ var classes: Dictionary = {}
 var current_class_id: String = "scout"
 var drag_distance: float = 0.0
 var touching: bool = false
+const SLIDE_SECONDS: float = 0.38
+var outgoing_index: int = -1
+var slide_fraction: float = 1.0
+var slide_direction: int = 1
 
 func configure(available_classes: Dictionary, equipped_id: String) -> void:
 	classes = available_classes
@@ -18,8 +22,27 @@ func configure(available_classes: Dictionary, equipped_id: String) -> void:
 	queue_redraw()
 
 func step(direction: int) -> void:
+	if direction == 0:
+		return
+	# Persist selected_index immediately (for label and ownership logic)
+	# while retaining the outgoing frame until the slide finishes.
+	outgoing_index = selected_index
+	slide_direction = 1 if direction > 0 else -1
 	selected_index = posmod(selected_index + direction, IDS.size())
+	slide_fraction = 0.0
 	queue_redraw()
+
+func _process(delta: float) -> void:
+	if outgoing_index < 0:
+		return
+	slide_fraction = minf(1.0, slide_fraction + delta / SLIDE_SECONDS)
+	if slide_fraction >= 1.0:
+		outgoing_index = -1
+	queue_redraw()
+
+func _slide_ease(value: float) -> float:
+	var t: float = clampf(value, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -47,34 +70,36 @@ func _commit_drag() -> void:
 	drag_distance = 0.0
 
 func _draw() -> void:
+	if outgoing_index >= 0:
+		var eased: float = _slide_ease(slide_fraction)
+		var distance: float = size.x * 0.58
+		_draw_chassis(outgoing_index, -float(slide_direction) * distance * eased)
+		_draw_chassis(selected_index, float(slide_direction) * distance * (1.0 - eased))
+	else:
+		_draw_chassis(selected_index, 0.0)
+
+func _draw_chassis(chassis_index: int, x_offset: float) -> void:
+	draw_set_transform(Vector2(x_offset, 0.0))
 	var w: float = size.x
 	var h: float = size.y
-	var equipped: bool = IDS[selected_index] == current_class_id
+	var equipped: bool = IDS[chassis_index] == current_class_id
 	var font: Font = ThemeDB.fallback_font
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.015, 0.034, 0.036, 0.25), true)
-	# Hangar's overhead lighting is reflected in the metal service platform.
-	var base: Vector2 = Vector2(w * 0.5, h * 0.79)
-	draw_colored_polygon(PackedVector2Array([
-		base + Vector2(-w * 0.43, -8), base + Vector2(w * 0.43, -8),
-		base + Vector2(w * 0.34, 10), base + Vector2(-w * 0.35, 10)
-	]), Color(0.09, 0.12, 0.12, 0.85))
-	draw_line(base + Vector2(-w * 0.4, -9), base + Vector2(w * 0.4, -9),
-		Color(0.72, 0.70, 0.44, 0.44), 2.0, true)
 	if not equipped:
-		# No visible future chassis, model name, or silhouette: just mystery.
-		draw_circle(Vector2(w * 0.50, h * 0.50), 65.0, Color(0.02, 0.055, 0.060, 0.69))
-		draw_arc(Vector2(w * 0.50, h * 0.50), 65.0, 0.3, TAU - 0.3,
+		# No silhouette or chassis name appears before unlocking.
+		draw_circle(Vector2(w * 0.50, h * 0.54), 67.0, Color(0.02, 0.055, 0.060, 0.48))
+		draw_arc(Vector2(w * 0.50, h * 0.54), 66.0, 0.3, TAU - 0.3,
 			70, Color(0.37, 0.43, 0.39, 0.60), 2.0, true)
-		draw_string(font, Vector2(w * 0.5 - 53.0, h * 0.52 + 32.0), "?",
+		draw_string(font, Vector2(w * 0.5 - 53.0, h * 0.54 + 31.0), "?",
 			HORIZONTAL_ALIGNMENT_CENTER, 106.0, 95, Color(0.97, 0.78, 0.27))
+		draw_set_transform(Vector2.ZERO)
 		return
 
-	# The original Scout silhouette, refined with layered olive steel and
-	# pixel-era readable rivets, hatches, shadow planes and track geometry.
-	draw_string(font, Vector2(20.0, 32.0), "SCOUT", HORIZONTAL_ALIGNMENT_LEFT,
-		-1, 24, Color(1.0, 0.83, 0.42))
-	var center: Vector2 = Vector2(w * 0.48, h * 0.53)
-	var width: float = minf(w * 0.59, 234.0)
+	# Original Scout artwork remains, now standing directly on the workshop
+	# concrete rather than floating inside a dark display window.
+	draw_string(font, Vector2(w * 0.5 - 94.0, h * 0.815), "SCOUT",
+		HORIZONTAL_ALIGNMENT_CENTER, 188.0, 25, Color(1.0, 0.83, 0.42))
+	var center: Vector2 = Vector2(w * 0.50, h * 0.575)
+	var width: float = minf(w * 0.36, 318.0)
 	var left: float = center.x - width * 0.5
 	var track_y: float = center.y + 23.0
 	draw_colored_polygon(PackedVector2Array([
@@ -153,3 +178,4 @@ func _draw() -> void:
 	draw_line(Vector2(center.x - 10, turret_y - 23), Vector2(center.x - 16, turret_y - 45),
 		Color(0.15, 0.26, 0.22), 2.0)
 	draw_circle(Vector2(center.x - 16, turret_y - 45), 2.5, Color(0.99, 0.74, 0.22))
+	draw_set_transform(Vector2.ZERO)

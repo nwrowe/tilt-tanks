@@ -22,51 +22,59 @@ static func build_ui(
 	on_purchase: Callable = Callable()
 ) -> Array[Control]:
 	var controls: Array[Control] = []
-	# Full-bleed muted hangar completely covers the busy intro illustration.
 	var background: GarageBackdrop = GarageBackdrop.new()
 	background.size = viewport_size
 	layer.add_child(background)
 	controls.append(background)
 
-	_add_panel(layer, viewport_size, controls, Vector2(0.266, 0.51),
-		Vector2(viewport_size.x * 0.48, viewport_size.y * 0.67))
-	_add_panel(layer, viewport_size, controls, Vector2(0.760, 0.51),
-		Vector2(viewport_size.x * 0.44, viewport_size.y * 0.67))
-	_add_label(layer, viewport_size, controls, "FIELD WORKSHOP",
-		Vector2(0.35, 0.07), Vector2(530, 54), 30, false)
-	_add_credit_badge(layer, viewport_size, controls, build.credits)
-	_add_label(layer, viewport_size, controls, "CHASSIS BAY",
-		Vector2(0.265, 0.218), Vector2(400, 30), 19, false)
+	# Only the side instrument racks use panels. The chassis itself is
+	# composited directly over the illustrated garage background.
+	_add_panel(layer, viewport_size, controls, Vector2(0.150, 0.510),
+		Vector2(viewport_size.x * 0.258, viewport_size.y * 0.625))
+	_add_panel(layer, viewport_size, controls, Vector2(0.846, 0.510),
+		Vector2(viewport_size.x * 0.281, viewport_size.y * 0.625))
 
 	var preview: GarageTankPreview = GarageTankPreview.new()
-	preview.size = Vector2(viewport_size.x * 0.43, viewport_size.y * 0.39)
-	preview.position = _anchored_position(viewport_size, Vector2(0.265, 0.475), preview.size)
+	preview.name = "GarageCenterTank"
+	preview.position = Vector2.ZERO
+	preview.size = viewport_size
 	preview.configure(classes, build.tank_class_id)
 	layer.add_child(preview)
 	controls.append(preview)
 
-	_add_button(layer, viewport_size, controls, "‹  Previous",
-		Vector2(0.146, 0.715), Vector2(170, 40),
-		func() -> void: preview.step(-1), false)
-	_add_button(layer, viewport_size, controls, "Next  ›",
-		Vector2(0.387, 0.715), Vector2(170, 40),
-		func() -> void: preview.step(1), false)
+	_add_label(layer, viewport_size, controls, "FIELD WORKSHOP",
+		Vector2(0.48, 0.075), Vector2(450, 52), 30, false)
+	_add_credit_badge(layer, viewport_size, controls, build.credits)
 
+	var chassis_class: TankClassDefinition = TankProgressionRegistry.get_tank_class(classes, build.tank_class_id)
 	var stats: Dictionary = TankProgressionRegistry.effective_stats(build, classes, upgrades, crew)
-	var equipped_class: TankClassDefinition = TankProgressionRegistry.get_tank_class(classes, build.tank_class_id)
-	var base_hp: float = float(equipped_class.base_stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0))
-	var equipped_hp: float = 100.0 + maxf(0.0, float(stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, base_hp)) - base_hp)
+	var base_hp: float = float(chassis_class.base_stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, 100.0))
+	var improved_hp: float = 100.0 + maxf(0.0, float(stats.get(TankProgressionRegistry.STAT_MAX_HEALTH, base_hp)) - base_hp)
+	_add_label(layer, viewport_size, controls, "CHASSIS BAY",
+		Vector2(0.150, 0.250), Vector2(viewport_size.x * 0.235, 34), 20, false)
+	_add_label(layer, viewport_size, controls, chassis_class.display_name.trim_suffix(" Tank").to_upper(),
+		Vector2(0.150, 0.340), Vector2(viewport_size.x * 0.235, 34), 18, false)
 	_add_label(layer, viewport_size, controls,
-		"COMBAT HP %.0f     ARMOR %.0f%%     ENGINE %.2fx" % [
-			equipped_hp,
-			float(stats.get(TankProgressionRegistry.STAT_DAMAGE_RESIST, 0.0)) * 100.0,
-			float(stats.get(TankProgressionRegistry.STAT_ENGINE_POWER, 1.0))
-		],
-		Vector2(0.266, 0.77), Vector2(410, 32), 16, false)
+		"COMBAT HP    %.0f" % improved_hp,
+		Vector2(0.150, 0.440), Vector2(viewport_size.x * 0.230, 28), 16, false)
+	_add_label(layer, viewport_size, controls,
+		"ARMOR         %.0f%%" % (100.0 * float(stats.get(TankProgressionRegistry.STAT_DAMAGE_RESIST, 0.0))),
+		Vector2(0.150, 0.520), Vector2(viewport_size.x * 0.230, 28), 16, false)
+	_add_label(layer, viewport_size, controls,
+		"ENGINE      %.2fx" % float(stats.get(TankProgressionRegistry.STAT_ENGINE_POWER, 1.0)),
+		Vector2(0.150, 0.600), Vector2(viewport_size.x * 0.230, 28), 16, false)
+	_add_label(layer, viewport_size, controls,
+		"MODS: %d INSTALLED" % build.installed_upgrade_ids.size(),
+		Vector2(0.150, 0.700), Vector2(viewport_size.x * 0.230, 30), 14, false)
+
+	_add_carousel_arrow(layer, viewport_size, controls, "‹",
+		Vector2(0.296, 0.55), func() -> void: preview.step(-1))
+	_add_carousel_arrow(layer, viewport_size, controls, "›",
+		Vector2(0.704, 0.55), func() -> void: preview.step(1))
 
 	_add_label(layer, viewport_size, controls, "UPGRADE BENCH",
-		Vector2(0.76, 0.218), Vector2(390, 30), 19, false)
-	var y_anchor: float = 0.312
+		Vector2(0.846, 0.250), Vector2(viewport_size.x * 0.260, 34), 20, false)
+	var y_anchor: float = 0.354
 	for upgrade_id: String in PREVIEW_UPGRADES:
 		var upgrade: TankUpgradeDefinition = TankProgressionRegistry.get_upgrade(upgrades, upgrade_id)
 		if upgrade == null:
@@ -75,21 +83,39 @@ static func build_ui(
 		var supported: bool = CampaignProgressionSession.AVAILABLE_UPGRADES.has(upgrade_id)
 		var compatible: bool = TankProgressionRegistry.can_install_upgrade(build, upgrade, classes)
 		var available: bool = supported and compatible and build.credits >= upgrade.purchase_cost and on_purchase.is_valid()
-		var text_label: String = "%s     •     %d CR" % [upgrade.display_name, upgrade.purchase_cost]
+		var name: String = upgrade.display_name
+		var label_text: String = "%s   %d CR" % [name, upgrade.purchase_cost]
 		if installed:
-			text_label = "%s     ✓ INSTALLED" % upgrade.display_name
+			label_text = "%s   ✓" % name
 		elif not supported:
-			text_label = "%s     •     PREVIEW" % upgrade.display_name
+			label_text = "%s   •" % name
 		var action: Callable = func() -> void:
 			on_purchase.call(upgrade_id)
-		_add_button(layer, viewport_size, controls, text_label,
-			Vector2(0.76, y_anchor), Vector2(viewport_size.x * 0.394, 43.0),
+		_add_button(layer, viewport_size, controls, label_text,
+			Vector2(0.846, y_anchor), Vector2(viewport_size.x * 0.259, 43.0),
 			action, not available)
-		y_anchor += 0.098
+		y_anchor += 0.101
 
-	_add_button(layer, viewport_size, controls, "Back", Vector2(0.15, 0.92),
-		Vector2(190, 48), on_back, false)
+	_add_button(layer, viewport_size, controls, "Back",
+		Vector2(0.145, 0.920), Vector2(170, 48), on_back, false)
 	return controls
+
+static func _add_carousel_arrow(
+	layer: CanvasLayer, viewport_size: Vector2, controls: Array[Control],
+	caption: String, anchor: Vector2, pressed_action: Callable
+) -> void:
+	var arrow: Button = Button.new()
+	arrow.name = "TankCarouselPrevious" if caption == "‹" else "TankCarouselNext"
+	arrow.text = caption
+	arrow.size = Vector2(48.0, 68.0)
+	arrow.position = _anchored_position(viewport_size, anchor, arrow.size)
+	arrow.focus_mode = Control.FOCUS_NONE
+	_style_button(arrow)
+	arrow.add_theme_font_size_override("font_size", 38)
+	arrow.add_theme_color_override("font_color", Color(1.0, 0.80, 0.31))
+	arrow.pressed.connect(pressed_action)
+	layer.add_child(arrow)
+	controls.append(arrow)
 
 static func _add_credit_badge(
 	layer: CanvasLayer, viewport_size: Vector2,

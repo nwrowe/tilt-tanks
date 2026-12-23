@@ -32,18 +32,17 @@ func begin_level(level_index: int) -> bool:
 	active_level = level_index
 	return true
 
-static func evaluate_stars(level_index: int, remaining_hp: int, starting_hp: int, elapsed_seconds: float) -> int:
-	# Only call for a confirmed human win. A clear always earns one star;
-	# health and mission pace add one each.
-	if starting_hp <= 0:
-		return 1
-	var stars: int = 1
-	if float(remaining_hp) / float(starting_hp) >= 0.55:
-		stars += 1
-	var time_target: float = 120.0 if level_index == TRAINING_GROUNDS else 165.0
-	if elapsed_seconds <= time_target:
-		stars += 1
-	return stars
+static func evaluate_stars(remaining_hp: int, starting_hp: int) -> int:
+	# Call only after a human victory. Health alone determines the star tier:
+	# 100% = three stars, 50%–99% = two, 1%–49% = one.
+	# Compare integers to avoid rounded-percentage boundary errors.
+	if starting_hp <= 0 or remaining_hp <= 0:
+		return 0
+	if remaining_hp >= starting_hp:
+		return 3
+	if remaining_hp * 2 >= starting_hp:
+		return 2
+	return 1
 
 func stars_for_level(level_index: int) -> int:
 	return clampi(int(best_stars.get(str(level_index), 0)), 0, 3)

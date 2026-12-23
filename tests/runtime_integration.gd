@@ -126,10 +126,12 @@ func _test_campaign_navigation() -> void:
 	_check(scroll != null, "campaign creates a scrollable map")
 	_check(scroll is CampaignMapView, "campaign uses the extracted map view")
 	if scroll != null:
-		_check(not scroll.find_children("*", "CampaignWorldArtwork", true, false).is_empty(),
-			"campaign map uses elevated vector terrain artwork")
+		_check(scroll.find_children("*", "CampaignWorldArtwork", true, false).is_empty(),
+			"rejected elevated terrain treatment is no longer loaded")
+		_check(scroll.find_children("*", "ColorRect", true, false).size() >= 3,
+			"campaign temporarily restores the older Frontier landscape color bands")
 		_check(scroll.find_children("*", "CampaignMissionMarker", true, false).size() == 6,
-			"all campaign locations use illustrated mission medallions")
+			"all campaign locations retain illustrated mission medallions")
 	if scroll != null:
 		var nodes: Array[Node] = scroll.find_children("*", "Button", true, false)
 		var ready_count: int = 0
