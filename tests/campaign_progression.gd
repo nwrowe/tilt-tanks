@@ -118,7 +118,7 @@ func _run() -> void:
 			"tank slide completes and releases the outgoing frame")
 		var arrows: int = 0
 		for entry: Variant in (game.get("menu_buttons") as Array):
-			if entry is Button and (entry as Button).name == "TankCarouselArrow":
+			if entry is Button and (entry as Button).name.begins_with("TankCarousel"):
 				arrows += 1
 		_check(arrows == 2, "left and right carousel buttons flank the tank")
 	game.call("_show_campaign_hub_menu")
