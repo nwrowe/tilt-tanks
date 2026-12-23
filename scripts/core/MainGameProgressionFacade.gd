@@ -21,9 +21,7 @@ var tank_upgrades: Dictionary = {}
 var tank_crew: Dictionary = {}
 var player_tank_builds: Array[TankBuildState] = []
 var campaign_progression: CampaignProgressionSession = CampaignProgressionSession.new()
-var campaign_elapsed_seconds: float = 0.0
 var campaign_starting_health: int = 100
-var campaign_star_hud: CampaignStarHud = null
 var pause_desaturation_mask: ColorRect = null
 var tank_panel: Panel = null
 var tank_summary_label: Label = null
@@ -52,14 +50,12 @@ func _ready() -> void:
 	_update_tank_setup_button_visibility()
 
 func reset_match() -> void:
-	campaign_elapsed_seconds = 0.0
 	hotseat_turn_start_pending = false
 	online_client_waiting_for_authority = false
 	_initialize_player_tank_builds()
 	super.reset_match()
 	_sync_match_state_tank_builds()
 	_apply_campaign_starting_health()
-	_update_campaign_star_hud()
 	_update_campaign_pause_visual()
 	_refresh_campaign_end_buttons()
 	_update_tank_setup_button_visibility()
@@ -124,30 +120,6 @@ func _apply_campaign_starting_health() -> void:
 	tank_health[0] = 100 + maxi(0, roundi(improved_max - original_max))
 	campaign_starting_health = tank_health[0]
 	match_controller.sync_health_values(tank_health)
-
-func _build_campaign_star_hud() -> void:
-	if ui_layer == null or campaign_star_hud != null:
-		return
-	campaign_star_hud = CampaignStarHud.new()
-	campaign_star_hud.name = "CampaignStarHud"
-	campaign_star_hud.position = Vector2(285.0, 8.0)
-	campaign_star_hud.size = Vector2(332.0, 68.0)
-	campaign_star_hud.visible = false
-	ui_layer.add_child(campaign_star_hud)
-
-func _update_campaign_star_hud() -> void:
-	if campaign_star_hud == null:
-		return
-	var should_show: bool = _is_campaign_game_mode() and menu_state == MENU_STATE_GAME and not game_over
-	campaign_star_hud.visible = should_show
-	if not should_show:
-		return
-	var potential: int = CampaignProgressionSession.evaluate_stars(
-		campaign_progression.active_level, tank_health[HUMAN_PLAYER_INDEX],
-		campaign_starting_health, campaign_elapsed_seconds
-	)
-	var target: float = 120.0 if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else 165.0
-	campaign_star_hud.show_projection(potential, campaign_elapsed_seconds, target)
 
 func _build_pause_desaturation_mask() -> void:
 	if ui_layer == null or pause_desaturation_mask != null:
@@ -238,7 +210,6 @@ func _apply_laser_damage(
 
 func _build_overlay_ui() -> void:
 	super._build_overlay_ui()
-	_build_campaign_star_hud()
 	_build_tank_setup_button()
 	_build_tank_summary_panel()
 	_build_hotseat_start_turn_button()
@@ -247,7 +218,6 @@ func _build_overlay_ui() -> void:
 func _show_game_ui() -> void:
 	super._show_game_ui()
 	_refresh_campaign_end_buttons()
-	_update_campaign_star_hud()
 	_update_tank_setup_button_visibility()
 
 func _return_to_main_menu() -> void:
@@ -282,8 +252,6 @@ func _process(delta: float) -> void:
 		# particle effects and charge state, not just player input.
 		queue_redraw()
 		return
-	if _is_campaign_game_mode() and menu_state == MENU_STATE_GAME and not game_over:
-		campaign_elapsed_seconds += delta
 	if _is_online_duel_active() and not online_is_host:
 		_process_online_client(delta)
 		return
@@ -365,7 +333,6 @@ func _update_ui() -> void:
 	if _is_campaign_game_mode() and menu_state == MENU_STATE_GAME and status_label != null:
 		# Win/loss details belong exclusively to the centered result popup.
 		status_label.text = "" if game_over else "You: %d HP   Enemy: %d HP" % [tank_health[0], tank_health[1]]
-	_update_campaign_star_hud()
 	if _is_online_duel_active() and menu_state == MENU_STATE_GAME:
 		_update_online_duel_status_ui()
 		return
@@ -1111,20 +1078,17 @@ func _show_end_popup() -> void:
 		_refresh_campaign_end_buttons()
 		if campaign_victory:
 			var stars: int = CampaignProgressionSession.evaluate_stars(
-				campaign_progression.active_level,
-				tank_health[HUMAN_PLAYER_INDEX], campaign_starting_health,
-				campaign_elapsed_seconds
+				tank_health[HUMAN_PLAYER_INDEX], campaign_starting_health
 			)
 			var reward: int = campaign_progression.award_active_win(stars)
 			campaign_progression.save_progress()
-			var rating: String = "★".repeat(stars) + "☆".repeat(3 - stars)
-			var health_percent: int = roundi(100.0 * float(tank_health[HUMAN_PLAYER_INDEX]) / float(maxi(1, campaign_starting_health)))
-			var target_seconds: int = 120 if campaign_progression.active_level == CampaignProgressionSession.TRAINING_GROUNDS else 165
-			var health_status: String = "✓" if health_percent >= 55 else "×"
-			var time_status: String = "✓" if campaign_elapsed_seconds <= float(target_seconds) else "×"
-			end_label.text = "Mission Clear  %s  +%d cr\nHP %d%% %s   Time %ds/%ds %s" % [
-				rating, reward, health_percent, health_status,
-				ceili(campaign_elapsed_seconds), target_seconds, time_status
+			var health_percent: int = roundi(
+				100.0 * float(tank_health[HUMAN_PLAYER_INDEX]) / float(maxi(1, campaign_starting_health))
+			)
+			# Ratings are revealed only on the campaign map, not the active
+			# game HUD or end-of-battle dialog.
+			end_label.text = "Mission Clear! +%d credits\nRemaining health: %d%%" % [
+				reward, health_percent
 			]
 			_refresh_tank_summary_panel()
 		elif match_controller.winner_index() == AI_PLAYER_INDEX:
