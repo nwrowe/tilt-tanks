@@ -116,11 +116,23 @@ func _run() -> void:
 		preview._process(0.26)
 		_check(preview.outgoing_index == -1 and preview.slide_fraction == 1.0,
 			"tank slide completes and releases the outgoing frame")
-		var arrows: int = 0
-		for entry: Variant in (game.get("menu_buttons") as Array):
-			if entry is Button and (entry as Button).name.begins_with("TankCarousel"):
-				arrows += 1
-		_check(arrows == 2, "left and right carousel buttons flank the tank")
+		var left_arrow: Button = null
+		var right_arrow: Button = null
+		var garage_layer: CanvasLayer = game.get("menu_layer") as CanvasLayer
+		for node: Node in garage_layer.find_children("*", "Button", true, false):
+			var button: Button = node as Button
+			if button.is_queued_for_deletion():
+				continue
+			if button.text == "‹":
+				left_arrow = button
+			elif button.text == "›":
+				right_arrow = button
+		_check(left_arrow != null and right_arrow != null,
+			"left and right clickable carousel arrows flank the tank")
+		if right_arrow != null:
+			right_arrow.pressed.emit()
+			_check(preview.selected_index == 2 and preview.outgoing_index == 1,
+				"right carousel arrow starts the same slide animation as swiping")
 	game.call("_show_campaign_hub_menu")
 	var map_view: ScrollContainer = game.get("campaign_map_scroll") as ScrollContainer
 	_check(map_view != null, "campaign map exists")
