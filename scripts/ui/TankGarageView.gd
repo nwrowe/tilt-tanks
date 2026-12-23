@@ -105,7 +105,7 @@ static func _add_carousel_arrow(
 	caption: String, anchor: Vector2, pressed_action: Callable
 ) -> void:
 	var arrow: Button = Button.new()
-	arrow.name = "TankCarouselArrow"
+	arrow.name = "TankCarouselPrevious" if caption == "‹" else "TankCarouselNext"
 	arrow.text = caption
 	arrow.size = Vector2(48.0, 68.0)
 	arrow.position = _anchored_position(viewport_size, anchor, arrow.size)
